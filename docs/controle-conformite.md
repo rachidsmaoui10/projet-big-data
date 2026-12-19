@@ -105,3 +105,27 @@ confirmant le fonctionnement du transfert direct.
 - Interface Streamlit facultative réalisée.
 - Limite : sous-estimation des trajets coûteux ; février déjà
   évalué avec le modèle initial.
+
+## Audit de préparation au rendu
+
+- Archive du dépôt contrôlée (commit 09d11b85) : cinq exercices, scripts
+  SQL séparés, projets SBT et dépendances Python présents.
+- Cinq captures des interfaces réelles présentes et cohérentes avec les
+  résultats enregistrés, dont la prédiction de 25,83 USD.
+- Les données volumineuses, le fichier .env et les modèles joblib ne figurent
+  pas dans l'archive ; les valeurs de .env.example sont des exemples.
+- README complété avec les étapes de reconstruction du projet, en respectant
+  l'ordre collecte, références SQL, ingestion, benchmark et entraînement.
+- Script scripts/run_dashboards.sh : syntaxe Bash vérifiée ; vérification
+  en conditions réelles à effectuer sur l'environnement Ubuntu.
+- Rapport PDF : cinq exercices décrits et cinq captures incluses.
+- L'exécution sur une autre machine neuve n'a pas été effectuée dans cet audit
+  statique. Les contrôles opérationnels précédents ont été effectués sur WSL2.
+- Écart administratif : lien du template non renseigné dans le sujet ;
+  dépôt autonome construit à partir de l'annexe. Le syllabus prescrit un
+  fork et une pull request vers le squelette enseignant. Une PR interne au
+  dépôt autonome n'est pas équivalente à une PR vers le dépôt enseignant.
+- IntelliJ IDEA figure parmi les outils demandés par le syllabus. Les
+  exécutions validées ont été réalisées via SBT sous Ubuntu WSL2 ; les projets
+  sont importables comme projets SBT, mais l'ouverture dans IntelliJ n'a pas
+  été vérifiée.
