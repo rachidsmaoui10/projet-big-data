@@ -1,0 +1,65 @@
+{
+  "rows": 3375005,
+  "rmse": 5.404310900036857,
+  "mae": 2.852176091863712,
+  "bias": -0.11359443449579648,
+  "by_price": {
+    "0-50 USD": {
+      "rows": 3097570,
+      "rmse": 4.561106508531209,
+      "mae": 2.5155652946942144,
+      "bias": 0.03871999517511657
+    },
+    "50-100 USD": {
+      "rows": 241448,
+      "rmse": 8.009115297773485,
+      "mae": 5.735233555757647,
+      "bias": -0.8854911392863171
+    },
+    "plus de 100 USD": {
+      "rows": 35987,
+      "rmse": 22.761002139131065,
+      "mae": 12.48251617150517,
+      "bias": -8.045116715804838
+    }
+  },
+  "model": "lightgbm",
+  "target": "total_amount",
+  "features": [
+    "distance_miles",
+    "duration_minutes",
+    "pickup_zone",
+    "dropoff_zone",
+    "hour",
+    "weekday",
+    "rate_code",
+    "log_speed_mph"
+  ],
+  "feature_set": "vitesse_sans_passagers",
+  "test_note": "F\u00e9vrier d\u00e9j\u00e0 \u00e9valu\u00e9 par le mod\u00e8le initial ; le choix des variables est fond\u00e9 exclusivement sur janvier.",
+  "training_period": [
+    "2025-01-01",
+    "2025-02-01"
+  ],
+  "testing_period": [
+    "2025-02-01",
+    "2025-03-01"
+  ],
+  "train_available": 3276247,
+  "train_rows": 3276247,
+  "validation_rmse": 5.008600067982879,
+  "iterations": 104,
+  "training_seconds": 10.89333265499954,
+  "testing_seconds": 6.7219925110002805,
+  "artifact_bytes": 296224,
+  "rmse_below_10": true,
+  "versions": {
+    "scikit-learn": "1.10.0",
+    "lightgbm": "4.7.0",
+    "catboost": "1.2.10",
+    "pyarrow": "26.0.1",
+    "pandas": "2.3.3",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0"
+  }
+}

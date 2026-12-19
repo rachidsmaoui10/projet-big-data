@@ -86,3 +86,22 @@ confirmant le fonctionnement du transfert direct.
 - [x] Montant net total : 177 367 177,54 USD.
 - [x] Filtre janvier : 3 473 035 trajets et 88 087 902,67 USD.
 - [x] Quatre captures disponibles dans reports/figures.
+
+## Exercice 5 - Machine Learning
+
+- Lecture des données Parquet nettoyées depuis RustFS.
+- Comparaison Ridge, LightGBM et CatBoost sur validation temporelle.
+- Étude statistique des variables, ablations et feature engineering.
+- Modèle final : LightGBM, 8 variables, 104 arbres.
+- Entraînement : 3 276 247 trajets de janvier 2025.
+- Test : 3 375 005 trajets de février 2025.
+- RMSE : 5,4043 USD, inférieure au seuil de 10 USD.
+- MAE : 2,8522 USD.
+- Inférence réelle : 25,83 USD ; durée nulle rejetée.
+- Documentation NumPyDoc traitée par Pyment : 60 docstrings contrôlées.
+- Équivalence du code exécutable vérifiée par comparaison AST.
+- Pytest : 29 tests réussis ; Flake8 sans erreur.
+- Dépendances figées dans pyproject.toml ; pip check réussi.
+- Interface Streamlit facultative réalisée.
+- Limite : sous-estimation des trajets coûteux ; février déjà
+  évalué avec le modèle initial.
