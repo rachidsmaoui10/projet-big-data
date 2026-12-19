@@ -1,0 +1,375 @@
+package fr.cytech.integration
+
+import java.io.{BufferedInputStream, InputStream, RandomAccessFile}
+import java.net.URI
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path, Paths, StandardCopyOption}
+import java.time.{Duration, YearMonth}
+import scala.util.Using
+
+final case class TaxiMonth(month: YearMonth) {
+  def fileName: String =
+    s"yellow_tripdata_${month}.parquet"
+
+  def source: URI =
+    URI.create(
+      s"https://d37ci6vzurychx.cloudfront.net/trip-data/$fileName"
+    )
+
+  def objectKey: String =
+    s"nyc_raw/$fileName"
+}
+
+object TaxiMonth {
+  def parse(value: String): TaxiMonth = {
+    require(
+      value.matches("[0-9]{4}-(0[1-9]|1[0-2])"),
+      "Format attendu : YYYY-MM"
+    )
+    TaxiMonth(YearMonth.parse(value))
+  }
+}
+
+object ParquetFiles {
+  private val magic =
+    "PAR1".getBytes(StandardCharsets.US_ASCII)
+
+  def isMagic(bytes: Array[Byte]): Boolean =
+    bytes.sameElements(magic)
+
+  def hasMagic(path: Path): Boolean = {
+    if (!Files.isRegularFile(path) || Files.size(path) < 12)
+      false
+    else {
+      Using.resource(new RandomAccessFile(path.toFile, "r")) { file =>
+        val start = new Array[Byte](4)
+        val end = new Array[Byte](4)
+
+        file.readFully(start)
+        file.seek(file.length() - 4)
+        file.readFully(end)
+
+        isMagic(start) && isMagic(end)
+      }
+    }
+  }
+
+  def saveLocal(
+      input: InputStream,
+      expectedLength: Long,
+      target: Path
+  ): Path = {
+    val destination = target.toAbsolutePath.normalize()
+
+    require(!Files.exists(destination),
+      s"Le fichier existe deja : $destination")
+
+    Files.createDirectories(destination.getParent)
+
+    val temporary = Files.createTempFile(
+      destination.getParent, "taxi-", ".part"
+    )
+
+    try {
+      val copied = Files.copy(
+        input, temporary, StandardCopyOption.REPLACE_EXISTING
+      )
+
+      require(copied == expectedLength,
+        "La taille telechargee ne correspond pas a la taille attendue")
+
+      require(hasMagic(temporary),
+        "Signature Parquet invalide")
+
+      Files.move(temporary, destination)
+    } finally {
+      Files.deleteIfExists(temporary)
+    }
+  }
+}
+
+object TlcClient {
+  private val http = HttpClient.newBuilder()
+    .followRedirects(HttpClient.Redirect.NORMAL)
+    .connectTimeout(Duration.ofSeconds(30))
+    .build()
+
+  def withSource[A](period: TaxiMonth)(
+      operation: (InputStream, Long) => A
+  ): A = {
+    val request = HttpRequest.newBuilder(period.source)
+      .header("Accept-Encoding", "identity")
+      .timeout(Duration.ofMinutes(10))
+      .GET()
+      .build()
+
+    val response =
+      http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+
+    Using.resource(new BufferedInputStream(response.body())) { input =>
+      require(response.statusCode() == 200,
+        s"Erreur HTTP ${response.statusCode()} : ${period.source}")
+
+      val length = response.headers()
+        .firstValueAsLong("Content-Length")
+        .orElse(-1L)
+
+      require(length >= 12,
+        "Taille du fichier absente ou invalide")
+
+      input.mark(4)
+      require(ParquetFiles.isMagic(input.readNBytes(4)),
+        "Signature Parquet invalide")
+      input.reset()
+
+      operation(input, length)
+    }
+  }
+}
+
+object Main {
+  def main(args: Array[String]): Unit = {
+    args.toList match {
+      case "download" :: month :: Nil =>
+        val period = TaxiMonth.parse(month)
+        val rawDirectory =
+          Paths.get(sys.env.getOrElse("RAW_DIR", "../data/raw"))
+
+        val target = rawDirectory.resolve(period.fileName)
+
+        if (Files.exists(target)) {
+          require(ParquetFiles.hasMagic(target),
+            "Le fichier existant est invalide")
+          println(s"Fichier deja present : $target")
+        } else {
+          val path = TlcClient.withSource(period) { (input, length) =>
+            ParquetFiles.saveLocal(input, length, target)
+          }
+          println(s"Telechargement termine : $path")
+          println(s"Taille : ${Files.size(path)} octets")
+        }
+
+      case "upload" :: month :: Nil =>
+        val directory =
+          Paths.get(sys.env.getOrElse("RAW_DIR", "../data/raw"))
+        RustFsStorage.upload(TaxiMonth.parse(month), directory)
+
+      case "direct" :: month :: Nil =>
+        RustFsStorage.direct(TaxiMonth.parse(month))
+
+      case "list" :: Nil =>
+        RustFsStorage.list()
+
+      case _ =>
+        throw new IllegalArgumentException(
+          "Usage : download|upload|direct YYYY-MM, ou list"
+        )
+    }
+  }
+}
+
+
+object RustFsStorage {
+  import java.io.OutputStream
+  import java.security.{DigestInputStream, MessageDigest}
+  import java.util.HexFormat
+  import scala.jdk.CollectionConverters._
+
+  import software.amazon.awssdk.auth.credentials.{
+    AwsBasicCredentials, StaticCredentialsProvider
+  }
+  import software.amazon.awssdk.core.sync.RequestBody
+  import software.amazon.awssdk.core.checksums.{
+    RequestChecksumCalculation, ResponseChecksumValidation
+  }
+  import software.amazon.awssdk.regions.Region
+  import software.amazon.awssdk.services.s3.S3Client
+  import software.amazon.awssdk.services.s3.model._
+
+  private def required(name: String): String =
+    sys.env.get(name).filter(_.nonEmpty).getOrElse {
+      throw new IllegalArgumentException(s"Variable manquante : $name")
+    }
+
+  private def withClient[A](
+      operation: (S3Client, String) => A
+  ): A = {
+    val bucket = required("S3_BUCKET")
+
+    val client = S3Client.builder()
+      .endpointOverride(URI.create(required("S3_ENDPOINT")))
+      .region(Region.US_EAST_1)
+      .credentialsProvider(
+        StaticCredentialsProvider.create(
+          AwsBasicCredentials.create(
+            required("RUSTFS_ACCESS_KEY"),
+            required("RUSTFS_SECRET_KEY")
+          )
+        )
+      )
+      .forcePathStyle(true)
+      .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+      .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+      .build()
+
+    Using.resource(client) { s3 =>
+      ensureBucket(s3, bucket)
+      operation(s3, bucket)
+    }
+  }
+
+  private def ensureBucket(client: S3Client, bucket: String): Unit = {
+    try {
+      client.headBucket(
+        HeadBucketRequest.builder().bucket(bucket).build()
+      )
+      ()
+    } catch {
+      case error: S3Exception if error.statusCode() == 404 =>
+        client.createBucket(
+          CreateBucketRequest.builder().bucket(bucket).build()
+        )
+        println(s"Bucket cree : $bucket")
+    }
+  }
+
+  def sha256(input: InputStream): String = {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = new Array[Byte](65536)
+
+    Iterator.continually(input.read(buffer))
+      .takeWhile(_ != -1)
+      .foreach(size => digest.update(buffer, 0, size))
+
+    HexFormat.of().formatHex(digest.digest())
+  }
+
+  private def existingSize(
+      client: S3Client,
+      bucket: String,
+      key: String
+  ): Option[Long] = {
+    try {
+      Some(
+        client.headObject(
+          HeadObjectRequest.builder()
+            .bucket(bucket).key(key).build()
+        ).contentLength().longValue()
+      )
+    } catch {
+      case error: S3Exception if error.statusCode() == 404 => None
+    }
+  }
+
+  private def request(
+      bucket: String,
+      period: TaxiMonth
+  ): PutObjectRequest =
+    PutObjectRequest.builder()
+      .bucket(bucket)
+      .key(period.objectKey)
+      .contentType("application/octet-stream")
+      .metadata(
+        Map(
+          "source-url" -> period.source.toString,
+          "source-month" -> period.month.toString
+        ).asJava
+      )
+      .build()
+
+  private def verify(
+      client: S3Client,
+      bucket: String,
+      period: TaxiMonth,
+      length: Long,
+      expectedHash: String
+  ): Unit = {
+    require(
+      existingSize(client, bucket, period.objectKey).contains(length),
+      "Taille S3 incorrecte"
+    )
+
+    val remoteHash = Using.resource(
+      client.getObject(
+        GetObjectRequest.builder()
+          .bucket(bucket).key(period.objectKey).build()
+      )
+    )(input => sha256(input))
+
+    require(remoteHash == expectedHash, "SHA-256 S3 incorrect")
+
+    println(s"Objet verifie : s3://$bucket/${period.objectKey}")
+    println(s"Taille : $length octets")
+    println(s"SHA-256 : $remoteHash")
+  }
+
+  def upload(period: TaxiMonth, directory: Path): Unit = {
+    val file = directory.resolve(period.fileName)
+
+    require(ParquetFiles.hasMagic(file),
+      s"Fichier absent ou invalide : $file")
+
+    val length = Files.size(file)
+    val hash = Using.resource(Files.newInputStream(file))(sha256)
+
+    withClient { (client, bucket) =>
+      existingSize(client, bucket, period.objectKey) match {
+        case Some(size) =>
+          require(size == length, "Objet existant de taille differente")
+          println("Objet deja present, aucun ecrasement")
+
+        case None =>
+          client.putObject(
+            request(bucket, period),
+            RequestBody.fromFile(file)
+          )
+      }
+
+      verify(client, bucket, period, length, hash)
+    }
+  }
+
+  def direct(period: TaxiMonth): Unit = {
+    withClient { (client, bucket) =>
+      TlcClient.withSource(period) { (input, length) =>
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = new DigestInputStream(input, digest)
+
+        existingSize(client, bucket, period.objectKey) match {
+          case Some(size) =>
+            require(size == length, "Objet existant de taille differente")
+            require(
+              stream.transferTo(OutputStream.nullOutputStream()) == length,
+              "Flux source incomplet"
+            )
+            println("Objet deja present, aucun ecrasement")
+
+          case None =>
+            client.putObject(
+              request(bucket, period),
+              RequestBody.fromInputStream(stream, length)
+            )
+        }
+
+        val hash = HexFormat.of().formatHex(digest.digest())
+        verify(client, bucket, period, length, hash)
+      }
+    }
+  }
+
+  def list(): Unit = {
+    withClient { (client, bucket) =>
+      val query = ListObjectsV2Request.builder()
+        .bucket(bucket)
+        .prefix("nyc_raw/")
+        .build()
+
+      client.listObjectsV2Paginator(query).asScala.foreach { page =>
+        page.contents().asScala.foreach { item =>
+          println(s"${item.key()} - ${item.size()} octets")
+        }
+      }
+    }
+  }
+}
