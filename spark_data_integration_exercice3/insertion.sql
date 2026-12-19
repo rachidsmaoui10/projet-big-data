@@ -75,9 +75,20 @@ CREATE TEMP TABLE taxi_zone_reference (
     service_zone TEXT
 ) ON COMMIT DROP;
 
-COPY taxi_zone_reference
-FROM '/tmp/taxi_zone_lookup.csv'
-WITH (FORMAT CSV, HEADER TRUE);
+-- Depuis la racine du depot avec psql local, ou via scripts/init_warehouse.sh.
+\copy taxi_zone_reference FROM 'data/external/taxi_zone_lookup.csv' WITH (FORMAT CSV, HEADER TRUE)
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM taxi_zone_reference) <> 265
+       OR EXISTS (
+           SELECT id FROM generate_series(1, 265) AS ids(id)
+           EXCEPT SELECT location_id FROM taxi_zone_reference
+       )
+    THEN
+        RAISE EXCEPTION 'Referentiel TLC incomplet ou invalide : 265 zones attendues';
+    END IF;
+END $$;
 
 INSERT INTO dw.dim_borough (borough_name)
 SELECT DISTINCT COALESCE(NULLIF(TRIM(borough), ''), 'Unknown')
