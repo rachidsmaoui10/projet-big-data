@@ -43,8 +43,8 @@ object SparkRuntime {
 object Main {
 
   def main(args: Array[String]): Unit = {
-    require(args.length >= 2 && Set("profile", "audit", "clean").contains(args.head),
-      "Usage : profile|audit|clean YYYY-MM [YYYY-MM ...]")
+    require(args.length >= 2 && Set("profile", "audit", "clean", "run").contains(args.head),
+      "Usage : profile|audit|clean|run YYYY-MM [YYYY-MM ...]")
 
     val months = args.tail.toVector.distinct
 
@@ -60,7 +60,7 @@ object Main {
           s"s3a://$bucket/nyc_raw/yellow_tripdata_$month.parquet"
 
         val data = spark.read.parquet(path)
-        if (args.head == "clean") {
+        if (Set("clean", "run").contains(args.head)) {
           TaxiQuality.checkSchema(data, withSource = false)
         }
 
@@ -76,8 +76,8 @@ object Main {
       ).persist(StorageLevel.MEMORY_AND_DISK)
 
       try {
-        if (args.head == "clean") {
-          QualityPipeline.clean(spark, df, bucket, months)
+        if (Set("clean", "run").contains(args.head)) {
+          QualityPipeline.clean(spark, df, bucket, months, args.head == "run")
           return
         }
 
@@ -390,7 +390,8 @@ object QualityPipeline {
     spark: SparkSession,
     input: DataFrame,
     bucket: String,
-    months: Vector[String]
+    months: Vector[String],
+    writeWarehouse: Boolean = false
   ): Unit = {
 
     val zoneIds = loadZoneIds(spark)
@@ -463,8 +464,243 @@ object QualityPipeline {
         )
       }
 
+      if (writeWarehouse) {
+        val expected = stats.map { row =>
+          row.getAs[String]("_source_month") ->
+            row.getAs[Long]("valid")
+        }.toMap
+
+        val valid = checked.filter(size(col("_errors")) === 0)
+
+        WarehousePipeline.load(valid, expected)
+      }
+
     } finally {
       checked.unpersist()
+    }
+  }
+}
+
+object WarehousePipeline {
+
+  import java.sql.{Connection, DriverManager}
+  import java.util.UUID
+  import scala.util.Using
+  import scala.util.control.NonFatal
+
+  def transform(valid: DataFrame): DataFrame = {
+    val pickup = col("tpep_pickup_datetime")
+    val dropoff = col("tpep_dropoff_datetime")
+
+    val dimensions = Vector(
+      concat(col("_source_month"), lit("-01")).alias("source_month"),
+      pickup.cast("string").alias("pickup_datetime"),
+      dropoff.cast("string").alias("dropoff_datetime"),
+      to_date(pickup).cast("string").alias("pickup_date"),
+      to_date(dropoff).cast("string").alias("dropoff_date"),
+      hour(pickup).cast("short").alias("pickup_hour"),
+      hour(dropoff).cast("short").alias("dropoff_hour"),
+      col("VendorID").cast("short").alias("vendor_id"),
+      col("RatecodeID").cast("short").alias("rate_code_id"),
+      col("payment_type").cast("short").alias("payment_type_id"),
+      col("PULocationID").alias("pu_location_id"),
+      col("DOLocationID").alias("do_location_id"),
+      col("store_and_fwd_flag"),
+      col("passenger_count"),
+      col("trip_distance"),
+      col("duration_seconds")
+    )
+
+    val amounts = TaxiQuality.moneyColumns.map { name =>
+      val target = if (name == "Airport_fee") "airport_fee" else name
+      col(name).cast("decimal(12,2)").alias(target)
+    }
+
+    val metadata = Vector(
+      to_json(col("_flags")).alias("quality_flags"),
+      col("is_ml_eligible")
+    )
+
+    valid.select((dimensions ++ amounts ++ metadata): _*)
+  }
+
+  private def execute(conn: Connection, sql: String): Unit =
+    Using.resource(conn.createStatement()) { statement =>
+      statement.execute(sql)
+    }
+
+  private def counts(
+    conn: Connection,
+    table: String,
+    where: String = ""
+  ): Map[String, Long] = {
+
+    Using.resource(conn.createStatement()) { statement =>
+      Using.resource(statement.executeQuery(
+        s"SELECT source_month::text, COUNT(*) FROM $table " +
+        s"$where GROUP BY source_month"
+      )) { rs =>
+        val result = Map.newBuilder[String, Long]
+
+        while (rs.next()) {
+          result += rs.getString(1) -> rs.getLong(2)
+        }
+
+        result.result()
+      }
+    }
+  }
+
+  private def verifyCounts(
+    actual: Map[String, Long],
+    expected: Map[String, Long]
+  ): Unit = {
+    require(
+      actual.keySet.subsetOf(expected.keySet) &&
+        expected.forall { case (month, n) =>
+          actual.getOrElse(month, 0L) == n
+        },
+      s"Comptages incoherents : attendu=$expected, obtenu=$actual"
+    )
+  }
+
+  def load(valid: DataFrame, expected: Map[String, Long]): Unit = {
+    require(expected.nonEmpty, "Aucun mois a integrer")
+
+    val host = SparkRuntime.required("POSTGRES_HOST")
+    val port = SparkRuntime.required("POSTGRES_PORT")
+    val database = SparkRuntime.required("POSTGRES_DB")
+    val user = SparkRuntime.required("POSTGRES_USER")
+    val password = SparkRuntime.required("POSTGRES_PASSWORD")
+
+    val url =
+      s"jdbc:postgresql://$host:$port/$database?reWriteBatchedInserts=true"
+
+    val expectedDates = expected.map { case (month, n) =>
+      java.time.YearMonth.parse(month).atDay(1).toString -> n
+    }
+
+    val dateList = expectedDates.keys.toVector.sorted
+      .map(date => s"DATE '$date'").mkString(", ")
+
+    val predicate = s"source_month IN ($dateList)"
+
+    val stage =
+      "dw.stage_" + UUID.randomUUID().toString.replace("-", "")
+
+    val prepared = transform(valid)
+    val columns = prepared.columns.toVector
+
+    Class.forName("org.postgresql.Driver")
+
+    Using.resource(DriverManager.getConnection(url, user, password)) { conn =>
+
+      try {
+        println("\n=== BRANCHE 2 : TRANSFORMATIONS OLAP ===")
+
+        execute(conn, s"""
+          CREATE UNLOGGED TABLE $stage (LIKE dw.fact_trip)
+        """)
+
+        execute(conn, s"""
+          ALTER TABLE $stage
+            DROP COLUMN trip_id,
+            ALTER COLUMN source_month TYPE TEXT,
+            ALTER COLUMN pickup_datetime TYPE TEXT,
+            ALTER COLUMN dropoff_datetime TYPE TEXT,
+            ALTER COLUMN pickup_date TYPE TEXT,
+            ALTER COLUMN dropoff_date TYPE TEXT,
+            ALTER COLUMN quality_flags TYPE TEXT
+        """)
+
+        println("Chargement de la table de transit")
+
+        prepared.coalesce(3).write
+          .format("jdbc")
+          .option("url", url)
+          .option("dbtable", stage)
+          .option("user", user)
+          .option("password", password)
+          .option("driver", "org.postgresql.Driver")
+          .option("batchsize", "2000")
+          .option("numPartitions", "3")
+          .option("isolationLevel", "READ_COMMITTED")
+          .mode("append")
+          .save()
+
+        val stageCounts = counts(conn, stage)
+
+        verifyCounts(stageCounts, expectedDates)
+
+        println(s"Comptages du transit valides : $stageCounts")
+
+        val selectColumns = columns.map {
+          case name @ ("source_month" | "pickup_date" | "dropoff_date") =>
+            s"$name::DATE"
+
+          case name @ ("pickup_datetime" | "dropoff_datetime") =>
+            s"$name::TIMESTAMP"
+
+          case "quality_flags" =>
+            "quality_flags::JSONB"
+
+          case name => name
+        }.mkString(", ")
+
+        conn.setAutoCommit(false)
+
+        var published = false
+
+        try {
+          execute(conn,
+            "LOCK TABLE dw.fact_trip IN SHARE ROW EXCLUSIVE MODE")
+
+          execute(conn,
+            s"DELETE FROM dw.fact_trip WHERE $predicate")
+
+          val inserted = Using.resource(conn.createStatement()) { statement =>
+            statement.executeLargeUpdate(s"""
+              INSERT INTO dw.fact_trip (${columns.mkString(", ")})
+              SELECT $selectColumns
+              FROM $stage
+            """)
+          }
+
+          require(
+            inserted == expectedDates.values.sum,
+            s"Nombre de lignes inserees incorrect : $inserted"
+          )
+
+          verifyCounts(
+            counts(conn, "dw.fact_trip", s"WHERE $predicate"),
+            expectedDates
+          )
+
+          conn.commit()
+          published = true
+
+          println(s"Data Warehouse : $inserted trajets integres")
+
+        } finally {
+          if (!published) {
+            conn.rollback()
+          }
+
+          conn.setAutoCommit(true)
+        }
+
+        execute(conn, "ANALYZE dw.fact_trip")
+
+      } finally {
+        try {
+          execute(conn, s"DROP TABLE IF EXISTS $stage")
+        } catch {
+          case NonFatal(e) =>
+            System.err.println(
+              s"Attention : table de transit non supprimee : $stage"
+            )
+        }
+      }
     }
   }
 }

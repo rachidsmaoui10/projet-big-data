@@ -60,3 +60,18 @@ confirmant le fonctionnement du transfert direct.
 - Montants stockes au centime.
 - Calendrier 2009-2035.
 - Aucun Data Mart physique distinct.
+
+## Exercice 2 - Branche 2
+
+- 14 tests unitaires Scala reussis.
+- Job Spark unique avec deux branches.
+- Transformations OLAP en memoire.
+- Ingestion JDBC transactionnelle.
+- 7045249 trajets integres dans PostgreSQL.
+- 6651305 trajets eligibles au ML.
+- Duree de l'ingestion : 539 secondes.
+- Aucune contrainte non validee.
+- Aucune table de transit restante.
+- Idempotence testee par reexecution de janvier.
+- Comptages et montants identiques apres reexecution.
+- Identifiants techniques regeneres pour le mois recharge.

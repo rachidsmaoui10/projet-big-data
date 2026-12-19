@@ -35,3 +35,4 @@ Compile / run / javaOptions ++= runtimeOptions
 Test / fork := true
 Test / javaOptions ++= runtimeOptions
 Test / parallelExecution := false
+libraryDependencies += "org.postgresql" % "postgresql" % "42.7.15"

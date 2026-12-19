@@ -164,4 +164,29 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
       TaxiQuality.validate(base.drop("VendorID"), zones)
     }
   }
+
+  test("Transformation OLAP des dates et des mesures") {
+    val validated = TaxiQuality.validate(base, zones)
+    val result = WarehousePipeline.transform(validated).first()
+
+    assert(result.getAs[String]("source_month") == "2025-01-01")
+    assert(result.getAs[String]("pickup_date") == "2025-01-15")
+    assert(result.getAs[Short]("pickup_hour") == 12)
+
+    assert(result.getAs[java.math.BigDecimal]("total_amount")
+      .compareTo(new java.math.BigDecimal("20.00")) == 0)
+  }
+
+  test("Transformation OLAP avec valeurs nulles Flex Fare") {
+    val flex = base
+      .withColumn("payment_type", lit(0L))
+      .withColumn("passenger_count", lit(null).cast("long"))
+
+    val validated = TaxiQuality.validate(flex, zones)
+    val result = WarehousePipeline.transform(validated).first()
+
+    assert(result.isNullAt(result.fieldIndex("passenger_count")))
+    assert(result.getAs[Short]("payment_type_id") == 0)
+  }
+
 }
