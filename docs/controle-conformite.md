@@ -45,3 +45,18 @@ confirmant le fonctionnement du transfert direct.
 - Tolerance de date : un jour autour du mois source.
 - Conservation des doublons faute d'identifiant unique.
 - Partitionnement mensuel des donnees nettoyees et rejetees.
+
+## Exercice 3 - Data Warehouse (19/12/2026)
+
+- PostgreSQL : modele en flocon.
+- Une table de faits et neuf tables de dimensions.
+- Normalisation des dimensions geographiques et temporelles.
+- 265 zones, 9861 jours et 324 mois.
+- 32 contraintes sur la table de faits.
+- Cinq index d'optimisation.
+- Sept controles SQL reussis.
+- Transaction de test annulee : aucun trajet fictif conserve.
+- Scripts creation.sql et insertion.sql conformes a l'arborescence.
+- Montants stockes au centime.
+- Calendrier 2009-2035.
+- Aucun Data Mart physique distinct.
