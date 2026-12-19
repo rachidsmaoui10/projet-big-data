@@ -354,13 +354,32 @@ object WarehousePipeline {
             counts(conn, "dw.fact_trip", s"WHERE $predicate"),
             expectedDates
           )
+          // Les faits, les agregats BI et l'audit sont publies ensemble.
+          val aggregateStarted = System.nanoTime()
+          expectedDates.toVector.sortBy(_._1).foreach { case (date, n) =>
+            Using.resource(conn.prepareStatement(
+              "SELECT dw.refresh_dashboard_aggregates(?::date)"
+            )) { stmt =>
+              stmt.setString(1, date)
+              Using.resource(stmt.executeQuery()) { rs =>
+                require(rs.next() && rs.getLong(1) == n,
+                  s"Comptage des agregats incorrect : $date")
+              }
+            }
+          }
+          val aggregateMs = (System.nanoTime() - aggregateStarted) / 1000000L
+          log.info(s"Agregats dashboard actualises : ms=$aggregateMs")
           audit.foreach(_.recordWarehouse(conn))
           inserted
         }
         val publicationMs = (System.nanoTime() - publicationStarted) / 1000000L
         log.info(s"Data Warehouse : $inserted trajets integres, publication_ms=$publicationMs")
 
-        try execute(conn, "ANALYZE dw.fact_trip")
+        try {
+          execute(conn, "ANALYZE dw.fact_trip")
+          execute(conn, "ANALYZE dw.agg_trip_daily")
+          execute(conn, "ANALYZE dw.agg_trip_breakdown")
+        }
         catch {
           case NonFatal(error) => log.warn("ANALYZE apres publication a relancer", error)
         }

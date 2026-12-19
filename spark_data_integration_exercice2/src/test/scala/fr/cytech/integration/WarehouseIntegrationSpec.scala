@@ -68,7 +68,10 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
 
   private def reset(): Unit = withConnection { conn =>
     Using.resource(conn.createStatement()) { stmt =>
-      stmt.execute("TRUNCATE dw.fact_trip, dw.etl_run")
+      stmt.execute(
+        "TRUNCATE dw.fact_trip, dw.etl_run, " +
+          "dw.agg_trip_daily, dw.agg_trip_breakdown"
+      )
     }
     ()
   }
@@ -120,6 +123,20 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
             BigDecimal(rs.getBigDecimal(4)))
         }
         result.result()
+      }
+    }
+  }
+
+  private def aggregateSnapshot: Vector[String] = withConnection { conn =>
+    Vector("agg_trip_daily", "agg_trip_breakdown").flatMap { table =>
+      Using.resource(conn.createStatement()) { stmt =>
+        Using.resource(stmt.executeQuery(
+          s"SELECT row_to_json(t)::text FROM dw.$table t"
+        )) { rs =>
+          val result = Vector.newBuilder[String]
+          while (rs.next()) result += rs.getString(1)
+          result.result().sorted
+        }
       }
     }
   }
@@ -261,6 +278,39 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
       assertNoStage()
     }
 
+    test("Agregats BI : mois remplace, autre mois conserve, aeroport et tarifs") {
+      reset()
+      seed()
+      tracked(jan, 3L)(valid(jan, 3L, price = 30.0))
+      withConnection { conn =>
+        Using.resource(conn.createStatement()) { stmt =>
+          val query = """
+            SELECT source_month::text, sum(trips), sum(amount_cents)
+            FROM dw.agg_trip_daily GROUP BY source_month
+            ORDER BY source_month
+          """
+          Using.resource(stmt.executeQuery(query)) { rs =>
+            assert(rs.next() && rs.getString(1) == "2025-01-01")
+            assert(rs.getLong(2) == 3L && rs.getLong(3) == 9000L)
+            assert(rs.next() && rs.getString(1) == "2025-02-01")
+            assert(rs.getLong(2) == 1L && rs.getLong(3) == 2000L)
+            assert(!rs.next())
+          }
+          Using.resource(stmt.executeQuery("""
+            SELECT kind, sum(trips), sum(amount_cents)
+            FROM dw.agg_trip_breakdown GROUP BY kind ORDER BY kind
+          """)) { rs =>
+            Vector("airport", "rate", "zone").foreach { kind =>
+              assert(rs.next() && rs.getString(1) == kind)
+              assert(rs.getLong(2) == 4L && rs.getLong(3) == 11000L)
+            }
+            assert(!rs.next())
+          }
+        }
+      }
+      assertNoStage()
+    }
+
     test("Violation FK pendant INSERT : faits precedents restaures, audit FAILED") {
       reset()
       val before = seed()
@@ -289,12 +339,15 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
     test("Audit non publiable : rollback meme apres insertion des nouveaux faits") {
       reset()
       val before = seed()
+      val aggregatesBefore = aggregateSnapshot
+      assert(aggregatesBefore.nonEmpty)
       assert(before.size == 3)
       val error = intercept[IllegalArgumentException] {
         tracked(jan, 1L, markLake = false)(valid(jan, price = 40.0))
       }
       assert(error.getMessage.contains("Journal PostgreSQL incomplet"))
       assert(facts == before)
+      assert(aggregateSnapshot == aggregatesBefore)
       assert(audits == Vector(Audit("FAILED", false, false)))
       assertNoStage()
     }

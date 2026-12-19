@@ -57,7 +57,14 @@ SQL
 
 psql_test < "$migration"
 psql_test < "$sql/tests/partition_assert.sql"
+# Backfill sur des faits historiques, puis seconde execution sans doublon.
+for attempt in 1 2; do
+    echo "Migration agregats : essai $attempt"
+    psql_test < "$sql/migrations/006_dashboard_aggregates.sql"
+    psql_test < "$sql/tests/dashboard_aggregate_assert.sql"
+done
 # Le script d'initialisation doit rester idempotent sur le schema migre.
 psql_test < "$sql/creation.sql"
 psql_test < "$sql/tests/partition_assert.sql"
+psql_test < "$sql/tests/dashboard_aggregate_assert.sql"
 echo "Migration PostgreSQL testee avec garde, parite exacte et sequence."

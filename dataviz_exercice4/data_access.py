@@ -7,7 +7,7 @@ import pandas as pd
 import psycopg
 
 
-QUERY = """
+FACT_QUERY = """
 SELECT
     CASE
         WHEN GROUPING(f.source_month) = 0 THEN 'month'
@@ -116,6 +116,101 @@ HAVING GROUPING(f.do_location_id) = 1
 """
 
 
+# Sommes recomposables : les moyennes sont toujours ponderees par
+# le nombre de valeurs renseignees, jamais par le nombre de groupes.
+MEASURES = """
+    COALESCE(SUM(a.trips), 0)::BIGINT AS trips,
+    COALESCE(SUM(a.amount_cents), 0)::BIGINT AS amount_cents,
+    COALESCE(SUM(a.miles), 0) AS miles,
+    COALESCE(SUM(a.duration), 0)::BIGINT AS duration,
+    COALESCE(SUM(a.ml_eligible), 0)::BIGINT AS ml_eligible,
+    COALESCE(SUM(a.negative_amount), 0)::BIGINT AS negative_amount,
+    COALESCE(SUM(a.zero_distance), 0)::BIGINT AS zero_distance,
+    COALESCE(SUM(a.paid_trips), 0)::BIGINT AS paid_trips,
+    COALESCE(SUM(a.paid_cents), 0)::BIGINT AS paid_cents,
+    SUM(a.tip_pct_sum) / NULLIF(SUM(a.tip_count), 0) AS avg_tip_pct,
+    (SUM(a.passenger_sum) / NULLIF(SUM(a.known_passengers), 0))
+        ::DOUBLE PRECISION AS avg_passengers,
+    COALESCE(SUM(a.known_passengers), 0)::BIGINT AS known_passengers,
+    MIN(a.min_distance) AS min_distance,
+    MAX(a.max_distance) AS max_distance,
+    MIN(a.min_amount)::DOUBLE PRECISION AS min_amount,
+    MAX(a.max_amount)::DOUBLE PRECISION AS max_amount
+"""
+
+FILTER = """
+    a.source_month = ANY(q.months)
+    AND pb.borough_name = ANY(q.departures)
+    AND db.borough_name = ANY(q.arrivals)
+    AND p.payment_name = ANY(q.payments)
+    AND a.pickup_hour BETWEEN q.first_hour AND q.last_hour
+"""
+
+DIMENSIONS = """
+    JOIN dw.dim_borough pb ON a.pu_borough_id = pb.borough_id
+    JOIN dw.dim_borough db ON a.do_borough_id = db.borough_id
+    JOIN dw.dim_payment_type p ON a.payment_type_id = p.payment_type_id
+    CROSS JOIN params q
+"""
+
+# Deux scans d'agregats, au lieu de jointures et groupements sur les faits.
+# Les fragments SQL sont des constantes; aucune entree utilisateur interpolee.
+QUERY = f"""
+WITH params AS (
+    SELECT %s::DATE[] AS months, %s::TEXT[] AS departures,
+           %s::TEXT[] AS arrivals, %s::TEXT[] AS payments,
+           %s::SMALLINT AS first_hour, %s::SMALLINT AS last_hour
+)
+SELECT
+    CASE
+        WHEN GROUPING(a.source_month) = 0 THEN 'month'
+        WHEN GROUPING(a.pickup_date) = 0 THEN 'day'
+        WHEN GROUPING(a.pickup_hour) = 0 THEN 'hour'
+        WHEN GROUPING(pb.borough_name) = 0
+         AND GROUPING(db.borough_name) = 0 THEN 'flow'
+        WHEN GROUPING(pb.borough_name) = 0 THEN 'departure'
+        WHEN GROUPING(db.borough_name) = 0 THEN 'arrival'
+        WHEN GROUPING(p.payment_name) = 0 THEN 'payment'
+        ELSE 'total'
+    END AS section,
+    a.source_month, a.pickup_date, a.pickup_hour,
+    pb.borough_name AS departure, db.borough_name AS arrival,
+    p.payment_name AS payment, NULL::TEXT AS rate,
+    NULL::INTEGER AS pickup_zone_id, NULL::TEXT AS pickup_zone,
+    NULL::TEXT AS airport,
+    {MEASURES}
+FROM dw.agg_trip_daily a
+{DIMENSIONS}
+WHERE {FILTER}
+GROUP BY GROUPING SETS (
+    (), (a.source_month), (a.pickup_date), (a.pickup_hour),
+    (pb.borough_name), (db.borough_name),
+    (pb.borough_name, db.borough_name), (p.payment_name)
+)
+UNION ALL
+SELECT
+    a.kind AS section,
+    NULL::DATE AS source_month, NULL::DATE AS pickup_date,
+    NULL::SMALLINT AS pickup_hour,
+    NULL::TEXT AS departure, NULL::TEXT AS arrival,
+    NULL::TEXT AS payment,
+    r.rate_name AS rate,
+    CASE WHEN a.kind = 'zone' THEN a.detail_id END AS pickup_zone_id,
+    z.zone_name AS pickup_zone, d.zone_name AS airport,
+    {MEASURES}
+FROM dw.agg_trip_breakdown a
+{DIMENSIONS}
+LEFT JOIN dw.dim_rate_code r
+    ON a.kind = 'rate' AND a.detail_id = r.rate_code_id
+LEFT JOIN dw.dim_zone z
+    ON a.kind = 'zone' AND a.detail_id = z.location_id
+LEFT JOIN dw.dim_zone d
+    ON a.kind = 'airport' AND a.detail_id = d.location_id
+WHERE {FILTER}
+GROUP BY a.kind, a.detail_id, r.rate_name, z.zone_name, d.zone_name
+"""
+
+
 def connect():
     """Ouvrir une connexion PostgreSQL."""
     conn = psycopg.connect(
@@ -136,7 +231,7 @@ def load_options():
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT DISTINCT source_month
-                FROM dw.fact_trip
+                FROM dw.agg_trip_daily
                 ORDER BY source_month
             """)
             months = tuple(
@@ -160,8 +255,26 @@ def load_options():
     return months, boroughs, payments
 
 
-def load_dashboard(months, departures, arrivals, payments, hours):
-    """Exécuter les agrégations OLAP avec filtres paramétrés."""
+def load_dashboard(months, departures, arrivals, payments, hours,
+                   *, reference=False):
+    """Lire les agrégats, ou les faits pour le contrôle de référence.
+
+    Parameters
+    ----------
+    months : tuple of str
+        Mois sources, au format YYYY-MM.
+    departures, arrivals, payments : tuple of str
+        Libellés exacts des dimensions PostgreSQL.
+    hours : tuple of int
+        Bornes inclusives des heures locales de départ.
+    reference : bool, default=False
+        Requête historique sur faits, réservée aux validations.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Indicateurs et sections dans le contrat historique du dashboard.
+    """
     params = (
         [date.fromisoformat(month + "-01") for month in months],
         list(departures),
@@ -173,7 +286,7 @@ def load_dashboard(months, departures, arrivals, payments, hours):
 
     with connect() as conn:
         with conn.cursor() as cur:
-            cur.execute(QUERY, params)
+            cur.execute(FACT_QUERY if reference else QUERY, params)
             columns = [column.name for column in cur.description]
             result = pd.DataFrame(cur.fetchall(), columns=columns)
 

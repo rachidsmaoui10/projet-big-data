@@ -3,7 +3,8 @@ BEGIN;
 INSERT INTO dw.dim_borough(borough_name) VALUES ('Test borough');
 INSERT INTO dw.dim_service_zone(service_zone_name) VALUES ('Test service');
 INSERT INTO dw.dim_zone(location_id, zone_name, borough_id, service_zone_id)
-SELECT z, 'Test zone ' || z, b.borough_id, s.service_zone_id
+SELECT z, CASE WHEN z = 2 THEN 'Test Airport' ELSE 'Test zone ' || z END,
+       b.borough_id, s.service_zone_id
 FROM (VALUES (1), (2)) AS zones(z)
 CROSS JOIN dw.dim_borough b CROSS JOIN dw.dim_service_zone s;
 
