@@ -55,7 +55,11 @@ object QualityPipeline {
         sum(when(col("is_ml_eligible"), 1L)
           .otherwise(0L)).alias("ml_eligible"),
         count(when(col(TaxiSchema.cbdColumn).isNull, lit(1)))
-          .alias("cbd_null")
+          .alias("cbd_null"),
+        count(when(
+          col(TripIdentity.columnName).rlike(TripIdentity.keyPattern),
+          lit(1)
+        )).alias("keys_valid")
       ).collect()
 
       input.unpersist()
@@ -83,6 +87,9 @@ object QualityPipeline {
         val mlCount = summary.getAs[Long]("ml_eligible")
 
         require(total == validCount + rejectedCount)
+        val validKeys = summary.getAs[Long]("keys_valid")
+        require(validKeys == total, s"Empreintes invalides pour $month")
+        log.info(s"$month : trip_key valides=$validKeys/$total")
 
         if (writeLake) {
           val selected = checked.filter(

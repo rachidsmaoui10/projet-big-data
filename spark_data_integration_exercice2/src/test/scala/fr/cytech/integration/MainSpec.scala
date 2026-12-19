@@ -276,4 +276,90 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     }
   }
 
+
+  private def fingerprint(df: DataFrame): String =
+    TaxiQuality.validate(df, zones)
+      .select(TripIdentity.columnName).first().getString(0)
+
+  test("trip_key stable independamment de l'ordre des colonnes et partitions") {
+    val expected = fingerprint(base)
+    val reordered = base.select(base.columns.reverse.map(col): _*)
+      .repartition(2)
+    assert(expected.matches(TripIdentity.keyPattern))
+    assert(fingerprint(reordered) == expected)
+  }
+
+  test("trip_key distingue un changement de montant ou de mois source") {
+    val key = fingerprint(base)
+    assert(fingerprint(base.withColumn("total_amount", lit(21.0))) != key)
+    assert(fingerprint(base.withColumn("_source_month", lit("2025-02"))) != key)
+  }
+
+  test("trip_key distingue les positions des valeurs nulles et le zero") {
+    val flex = base.withColumn("payment_type", lit(0L))
+      .withColumn("congestion_surcharge", lit(0.0))
+      .withColumn("Airport_fee", lit(0.0))
+    val a = flex.withColumn("congestion_surcharge", lit(null).cast("double"))
+    val b = flex.withColumn("Airport_fee", lit(null).cast("double"))
+    assert(errors(a).isEmpty && errors(b).isEmpty)
+    assert(fingerprint(a) != fingerprint(b))
+    assert(fingerprint(a) != fingerprint(flex))
+  }
+
+  test("trip_key distingue les fractions de seconde des dates locales") {
+    val a = base.withColumn("tpep_pickup_datetime",
+      lit("2025-01-15 12:00:00.000001").cast("timestamp_ntz"))
+    val b = base.withColumn("tpep_pickup_datetime",
+      lit("2025-01-15 12:00:00.000002").cast("timestamp_ntz"))
+    assert(fingerprint(a) != fingerprint(b))
+  }
+
+  test("Deux enregistrements identiques conservent leurs deux occurrences") {
+    val duplicates = TaxiQuality.validate(base.unionByName(base), zones)
+    assert(duplicates.count() == 2L)
+    assert(duplicates.select(TripIdentity.columnName).distinct().count() == 1L)
+    assert(WarehousePipeline.transform(duplicates).count() == 2L)
+  }
+
+  test("trip_key identique dans le Parquet nettoye et la transformation OLAP") {
+    val validated = TaxiQuality.validate(base, zones)
+    val lake = validated.drop("_errors", "_source_month")
+      .select(TripIdentity.columnName).first().getString(0)
+    val warehouse = WarehousePipeline.transform(validated)
+      .select(TripIdentity.columnName).first().getString(0)
+    assert(lake == warehouse)
+  }
+
+  test("trip_key invariant a une normalisation numerique exacte") {
+    val normalized = TaxiSchema.normalize(base.drop("_source_month")
+      .withColumn("VendorID", lit(1L))
+      .withColumnRenamed("Airport_fee", "airport_fee"), "2025-01")
+      .withColumn("_source_month", lit("2025-01"))
+    assert(fingerprint(normalized) == fingerprint(base))
+  }
+
+
+  test("La reconciliation accepte les multisets identiques, y compris doublons") {
+    val valid = TaxiQuality.validate(base.unionByName(base), zones)
+    val warehouse = WarehousePipeline.transform(valid)
+    assert(KeyParity.compare(valid, warehouse) == KeyParityResult(2, 2, 0, 0))
+  }
+
+  test("La reconciliation detecte des occurrences differentes a effectif egal") {
+    val a = TaxiQuality.validate(base, zones)
+    val b = TaxiQuality.validate(
+      base.withColumn("total_amount", lit(21.0)), zones)
+    val result = KeyParity.compare(a.unionByName(a), a.unionByName(b))
+    assert(result == KeyParityResult(2, 2, 2, 0))
+    assert(!result.matches)
+  }
+
+  test("La reconciliation refuse les empreintes nulles meme identiques") {
+    val invalid = TaxiQuality.validate(base, zones)
+      .withColumn(TripIdentity.columnName, lit(null).cast("string"))
+    val result = KeyParity.compare(invalid, invalid)
+    assert(result == KeyParityResult(1, 1, 0, 1))
+    assert(!result.matches)
+  }
+
 }

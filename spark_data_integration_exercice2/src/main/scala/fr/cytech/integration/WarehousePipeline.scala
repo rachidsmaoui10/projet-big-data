@@ -41,6 +41,7 @@ object WarehousePipeline {
     }
 
     val metadata = Vector(
+      col(TripIdentity.columnName),
       to_json(col("_flags")).alias("quality_flags"),
       col("is_ml_eligible")
     )

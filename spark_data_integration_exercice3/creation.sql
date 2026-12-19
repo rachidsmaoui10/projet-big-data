@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS dw.dim_payment_type (
 
 CREATE TABLE IF NOT EXISTS dw.fact_trip (
     trip_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trip_key TEXT NOT NULL,
 
     source_month DATE NOT NULL REFERENCES dw.dim_month(month_start),
 
@@ -129,6 +130,9 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
     quality_flags JSONB NOT NULL DEFAULT '[]'::JSONB,
     is_ml_eligible BOOLEAN NOT NULL,
 
+    CONSTRAINT chk_trip_key_format
+        CHECK (trip_key IS NOT NULL AND trip_key ~ '^[0-9a-f]{64}$'),
+
     CONSTRAINT chk_trip_chronology
         CHECK (dropoff_datetime > pickup_datetime),
 
@@ -174,6 +178,10 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
     CONSTRAINT chk_quality_flags
         CHECK (jsonb_typeof(quality_flags) = 'array')
 );
+
+-- Index non unique : les occurrences identiques restent conservees.
+CREATE INDEX IF NOT EXISTS idx_trip_key
+    ON dw.fact_trip(trip_key);
 
 -- Index pour analyses OLAP
 

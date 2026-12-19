@@ -163,7 +163,8 @@ object TaxiQuality {
       )
     ), x => x.isNotNull)
 
-    df.withColumn("_errors", errors)
+    df.withColumn(TripIdentity.columnName, TripIdentity.key)
+      .withColumn("_errors", errors)
       .withColumn("_flags", flags)
       .withColumn("duration_seconds", duration)
       .withColumn(
