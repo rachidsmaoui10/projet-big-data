@@ -243,6 +243,24 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
       assertNoStage()
     }
 
+    test("Nouveau mois : creation automatique de la partition, anciennes lignes conservees") {
+      reset()
+      val before = seed()
+      val march = "2025-03"
+      WarehousePipeline.load(valid(march), Map(march -> 1L))
+      val after = facts
+      assert(after.filterNot(_.month == "2025-03-01") == before)
+      assert(after.count(_.month == "2025-03-01") == 1)
+      withConnection { conn =>
+        Using.resource(conn.createStatement()) { stmt =>
+          Using.resource(stmt.executeQuery(
+            "SELECT count(*) FROM dw.fact_trip_y2025m03"
+          )) { rs => assert(rs.next() && rs.getLong(1) == 1L) }
+        }
+      }
+      assertNoStage()
+    }
+
     test("Violation FK pendant INSERT : faits precedents restaures, audit FAILED") {
       reset()
       val before = seed()

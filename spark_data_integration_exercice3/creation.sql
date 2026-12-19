@@ -65,8 +65,11 @@ CREATE TABLE IF NOT EXISTS dw.dim_payment_type (
 
 -- Table de faits : grain = un trajet valide
 
+-- PostgreSQL 16 : sequence partagee par toutes les partitions.
+CREATE SEQUENCE IF NOT EXISTS dw.fact_trip_id_seq AS BIGINT;
+
 CREATE TABLE IF NOT EXISTS dw.fact_trip (
-    trip_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trip_id BIGINT NOT NULL DEFAULT nextval('dw.fact_trip_id_seq'::regclass),
     trip_key TEXT NOT NULL,
 
     source_month DATE NOT NULL REFERENCES dw.dim_month(month_start),
@@ -130,6 +133,8 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
     quality_flags JSONB NOT NULL DEFAULT '[]'::JSONB,
     is_ml_eligible BOOLEAN NOT NULL,
 
+    CONSTRAINT pk_fact_trip_month_id PRIMARY KEY (source_month, trip_id),
+
     CONSTRAINT chk_trip_key_format
         CHECK (trip_key IS NOT NULL AND trip_key ~ '^[0-9a-f]{64}$'),
 
@@ -177,27 +182,37 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
 
     CONSTRAINT chk_quality_flags
         CHECK (jsonb_typeof(quality_flags) = 'array')
-);
+) PARTITION BY RANGE (source_month);
+
+-- Ne jamais appliquer implicitement un nouveau schema par-dessus l'ancien.
+DO $$
+BEGIN
+    IF (SELECT relkind FROM pg_class WHERE oid = 'dw.fact_trip'::regclass) <> 'p'
+    THEN
+        RAISE EXCEPTION 'Migration 005_fact_trip_partition.sql necessaire';
+    END IF;
+END $$;
+
+ALTER SEQUENCE dw.fact_trip_id_seq OWNED BY dw.fact_trip.trip_id;
 
 -- Index non unique : les occurrences identiques restent conservees.
-CREATE INDEX IF NOT EXISTS idx_trip_key
+CREATE INDEX IF NOT EXISTS idx_fact_trip_key
     ON dw.fact_trip(trip_key);
 
 -- Index pour analyses OLAP
 
-CREATE INDEX IF NOT EXISTS idx_trip_source_month
-    ON dw.fact_trip(source_month);
+-- Le partitionnement remplace l'ancien index sur source_month seul.
 
-CREATE INDEX IF NOT EXISTS idx_trip_pickup_date_hour
+CREATE INDEX IF NOT EXISTS idx_fact_trip_pickup_date_hour
     ON dw.fact_trip(pickup_date, pickup_hour);
 
-CREATE INDEX IF NOT EXISTS idx_trip_pu_location
+CREATE INDEX IF NOT EXISTS idx_fact_trip_pu_location
     ON dw.fact_trip(pu_location_id);
 
-CREATE INDEX IF NOT EXISTS idx_trip_do_location
+CREATE INDEX IF NOT EXISTS idx_fact_trip_do_location
     ON dw.fact_trip(do_location_id);
 
-CREATE INDEX IF NOT EXISTS idx_trip_payment
+CREATE INDEX IF NOT EXISTS idx_fact_trip_payment
     ON dw.fact_trip(payment_type_id);
 
 -- Historique d'execution ETL : une ligne par run et mois source.

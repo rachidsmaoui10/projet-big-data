@@ -9,10 +9,12 @@ CROSS JOIN dw.dim_borough b CROSS JOIN dw.dim_service_zone s;
 
 INSERT INTO dw.dim_month VALUES
     ('2025-01-01', 2025, 1, 1),
-    ('2025-02-01', 2025, 1, 2);
+    ('2025-02-01', 2025, 1, 2),
+    ('2025-03-01', 2025, 1, 3);
 INSERT INTO dw.dim_date VALUES
     ('2025-01-15', '2025-01-01', 15, 3, FALSE),
-    ('2025-02-15', '2025-02-01', 15, 6, TRUE);
+    ('2025-02-15', '2025-02-01', 15, 6, TRUE),
+    ('2025-03-15', '2025-03-01', 15, 6, TRUE);
 INSERT INTO dw.dim_hour VALUES (12);
 INSERT INTO dw.dim_vendor VALUES (1, 'Test vendor');
 INSERT INTO dw.dim_rate_code VALUES (1, 'Standard');

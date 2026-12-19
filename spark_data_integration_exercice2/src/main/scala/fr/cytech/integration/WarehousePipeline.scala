@@ -236,6 +236,46 @@ object WarehousePipeline {
     } finally prepared.unpersist()
   }
 
+  // Les noms et les bornes sont derives de dates validees par YearMonth.
+  // Une table homonyme non attachee (ou mal bornee) ne doit jamais etre videe.
+  private def ensurePartition(conn: Connection, date: String): String = {
+    val start = java.time.LocalDate.parse(date)
+    require(start.getDayOfMonth == 1, "Debut de partition invalide")
+    val end = start.plusMonths(1)
+    val name = f"fact_trip_y${start.getYear}%04dm${start.getMonthValue}%02d"
+    val table = s"dw.$name"
+
+    val exists = Using.resource(conn.prepareStatement(
+      "SELECT to_regclass(?) IS NOT NULL"
+    )) { stmt =>
+      stmt.setString(1, table)
+      Using.resource(stmt.executeQuery()) { rs =>
+        rs.next() && rs.getBoolean(1)
+      }
+    }
+    if (!exists) {
+      execute(conn, s"""
+        CREATE TABLE $table PARTITION OF dw.fact_trip
+        FOR VALUES FROM ('$start') TO ('$end')
+      """)
+    }
+
+    val expectedBound = s"FOR VALUES FROM ('$start') TO ('$end')"
+    Using.resource(conn.prepareStatement("""
+      SELECT pg_get_expr(c.relpartbound, c.oid)
+      FROM pg_class c JOIN pg_inherits i ON i.inhrelid = c.oid
+      WHERE c.oid = to_regclass(?) AND c.relkind = 'r'
+        AND i.inhparent = 'dw.fact_trip'::regclass
+    """)) { stmt =>
+      stmt.setString(1, table)
+      Using.resource(stmt.executeQuery()) { rs =>
+        require(rs.next() && rs.getString(1) == expectedBound,
+          s"Partition incorrecte : $table")
+      }
+    }
+    table
+  }
+
   def load(
       valid: DataFrame,
       expected: Map[String, Long],
@@ -285,11 +325,17 @@ object WarehousePipeline {
 
         val publicationStarted = System.nanoTime()
         val inserted = inTransaction(conn) {
+          // Serialiser les publications, mais ne verrouiller exclusivement
+          // que les partitions touchees pendant le TRUNCATE.
+          execute(conn, "SET LOCAL datestyle = 'ISO, YMD'")
           execute(conn,
-            "LOCK TABLE dw.fact_trip IN SHARE ROW EXCLUSIVE MODE")
-
-          execute(conn,
-            s"DELETE FROM dw.fact_trip WHERE $predicate")
+            "LOCK TABLE ONLY dw.fact_trip IN SHARE ROW EXCLUSIVE MODE")
+          val partitions = expectedDates.keys.toVector.sorted.map(
+            date => ensurePartition(conn, date)
+          )
+          log.info(s"Remplacement des partitions : ${partitions.mkString(", ")}")
+          // Transactionnel, sans CASCADE ni RESTART IDENTITY.
+          execute(conn, s"TRUNCATE TABLE ${partitions.mkString(", ")}")
 
           val inserted = Using.resource(conn.createStatement()) { statement =>
             statement.executeLargeUpdate(s"""
