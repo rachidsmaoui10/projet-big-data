@@ -75,3 +75,14 @@ confirmant le fonctionnement du transfert direct.
 - Idempotence testee par reexecution de janvier.
 - Comptages et montants identiques apres reexecution.
 - Identifiants techniques regeneres pour le mois recharge.
+
+## Exercice 4 - Visualisation des données
+
+- [x] Dashboard interactif Streamlit connecté au Data Warehouse PostgreSQL.
+- [x] Agrégations multidimensionnelles OLAP en SQL.
+- [x] Analyse de l'activité, des territoires, des tarifs et des aéroports.
+- [x] Filtres interactifs et export CSV.
+- [x] Vérification du total : 7 045 249 trajets.
+- [x] Montant net total : 177 367 177,54 USD.
+- [x] Filtre janvier : 3 473 035 trajets et 88 087 902,67 USD.
+- [x] Quatre captures disponibles dans reports/figures.
