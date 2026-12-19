@@ -29,6 +29,7 @@ val runtimeOptions = Seq(
   "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED"
 )
 
+Compile / run / mainClass := Some("fr.cytech.integration.Main")
 Compile / run / fork := true
 Compile / run / javaOptions ++= runtimeOptions
 

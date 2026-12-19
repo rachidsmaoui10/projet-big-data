@@ -116,7 +116,11 @@ object WarehousePipeline {
     }
   }
 
-  def load(valid: DataFrame, expected: Map[String, Long]): Unit = {
+  def load(
+      valid: DataFrame,
+      expected: Map[String, Long],
+      audit: Option[EtlRun] = None
+  ): Unit = {
     require(expected.nonEmpty, "Aucun mois a integrer")
 
     val host = SparkRuntime.required("POSTGRES_HOST")
@@ -223,11 +227,15 @@ object WarehousePipeline {
             counts(conn, "dw.fact_trip", s"WHERE $predicate"),
             expectedDates
           )
+          audit.foreach(_.recordWarehouse(conn))
           inserted
         }
         log.info(s"Data Warehouse : $inserted trajets integres")
 
-        execute(conn, "ANALYZE dw.fact_trip")
+        try execute(conn, "ANALYZE dw.fact_trip")
+        catch {
+          case NonFatal(error) => log.warn("ANALYZE apres publication a relancer", error)
+        }
 
       } finally {
         try {

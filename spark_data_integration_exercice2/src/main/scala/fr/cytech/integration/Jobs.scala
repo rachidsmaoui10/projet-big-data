@@ -41,7 +41,21 @@ object Jobs {
 
   private val log = LogManager.getLogger(getClass)
 
-  def execute(spark: SparkSession, bucket: String, request: JobRequest): Unit = {
+  def execute(spark: SparkSession, bucket: String, request: JobRequest): Unit =
+    EtlRun.modeFor(request.mode) match {
+      case Some(mode) =>
+        EtlRun.tracked(mode, request.months, spark.sparkContext.applicationId) {
+          run => executeJob(spark, bucket, request, Some(run))
+        }
+      case None => executeJob(spark, bucket, request, None)
+    }
+
+  private def executeJob(
+      spark: SparkSession,
+      bucket: String,
+      request: JobRequest,
+      audit: Option[EtlRun]
+  ): Unit = {
     val frames = request.months.map { month =>
       val path = s"s3a://$bucket/nyc_raw/yellow_tripdata_$month.parquet"
       val raw = spark.read.parquet(path)
@@ -67,9 +81,11 @@ object Jobs {
         case Audit => TaxiExploration.audit(data)
         case Check => QualityPipeline.clean(
           spark, data, bucket, request.months, writeLake = false)
-        case Clean => QualityPipeline.clean(spark, data, bucket, request.months)
+        case Clean => QualityPipeline.clean(
+          spark, data, bucket, request.months, audit = audit)
         case Run => QualityPipeline.clean(
-          spark, data, bucket, request.months, writeWarehouse = true)
+          spark, data, bucket, request.months,
+          writeWarehouse = true, audit = audit)
       }
     } finally {
       data.unpersist()

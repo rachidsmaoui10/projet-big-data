@@ -36,10 +36,12 @@ object QualityPipeline {
     bucket: String,
     months: Vector[String],
     writeWarehouse: Boolean = false,
-    writeLake: Boolean = true
+    writeLake: Boolean = true,
+    audit: Option[EtlRun] = None
   ): Unit = {
 
     require(writeLake || !writeWarehouse, "Publication SQL sans branche 1 interdite")
+    require(writeLake == audit.nonEmpty, "Journal ETL requis pour les ecritures")
     val zoneIds = loadZoneIds(spark, bucket)
 
     val checked = TaxiQuality.validate(input, zoneIds)
@@ -64,6 +66,21 @@ object QualityPipeline {
 
       input.unpersist()
 
+      val statsByMonth = stats.map(row =>
+        row.getAs[String]("_source_month") -> row).toMap
+      require(statsByMonth.keySet == months.toSet, "Statistiques mensuelles incompletes")
+
+      months.foreach { month =>
+        val summary = statsByMonth(month)
+        val counts = EtlCounts(
+          summary.getAs[Long]("total"),
+          summary.getAs[Long]("valid"),
+          summary.getAs[Long]("rejected"),
+          summary.getAs[Long]("ml_eligible")
+        )
+        audit.foreach(_.recordQuality(month, counts))
+      }
+
       log.info("\n=== MOTIFS DE REJET ===")
 
       checked.select(explode(col("_errors")).alias("reason"))
@@ -75,11 +92,7 @@ object QualityPipeline {
       else log.info("\n=== CONTROLE SANS ECRITURE ===")
 
       months.foreach { month =>
-        val summary = stats.find(
-          _.getAs[String]("_source_month") == month
-        ).getOrElse {
-          throw new IllegalStateException(s"Statistiques absentes pour $month")
-        }
+        val summary = statsByMonth(month)
 
         val total = summary.getAs[Long]("total")
         val validCount = summary.getAs[Long]("valid")
@@ -117,6 +130,7 @@ object QualityPipeline {
           require(spark.read.parquet(rejectedPath).count() == rejectedCount,
             "Nombre de lignes rejetees incorrect")
 
+          audit.foreach(_.recordLake(month))
         }
 
         log.info(
@@ -135,7 +149,7 @@ object QualityPipeline {
 
         val valid = checked.filter(size(col("_errors")) === 0)
 
-        WarehousePipeline.load(valid, expected)
+        WarehousePipeline.load(valid, expected, audit)
       }
 
     } finally {
