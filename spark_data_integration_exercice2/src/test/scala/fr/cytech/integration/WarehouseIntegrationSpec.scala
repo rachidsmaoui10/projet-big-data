@@ -1,7 +1,7 @@
 package fr.cytech.integration
 
 import java.sql.{Connection, DriverManager, SQLException}
-import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.{DataFrame, Row, SparkSession}
 import org.apache.spark.sql.functions._
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
@@ -167,6 +167,61 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
   }
 
   if (enabled) {
+    test("COPY : CSV exact, transaction annulee et retry de partition sans doublon") {
+      reset()
+      val stage = "dw.stage_copy_test"
+      val claims = stage + "_parts"
+      val host = SparkRuntime.required("POSTGRES_HOST")
+      val port = SparkRuntime.required("POSTGRES_PORT")
+      val url = s"jdbc:postgresql://$host:$port/$database"
+      val user = SparkRuntime.required("POSTGRES_USER")
+      val password = SparkRuntime.required("POSTGRES_PASSWORD")
+      val columns = Vector("n", "label")
+      val special = "virgule, guillemet \" et retour\nligne é"
+      def write(id: Int, rows: Row*): Unit =
+        StageCopy.copyPartition(rows.iterator, id, url, user, password,
+          stage, claims, columns)
+
+      withConnection { conn =>
+        Using.resource(conn.createStatement()) { stmt =>
+          stmt.execute(s"CREATE UNLOGGED TABLE $stage (n INTEGER, label TEXT)")
+          stmt.execute(s"CREATE UNLOGGED TABLE $claims (partition_id INTEGER PRIMARY KEY)")
+        }
+      }
+      try {
+        val error = intercept[SQLException] {
+          write(0, Row(100, "avant erreur"), Row("invalide", "erreur"))
+        }
+        assert(error.getSQLState == "22P02")
+        // Meme partition : le premier essai ayant echoue, le claim est libre.
+        write(0, Row(1, special), Row(2, null), Row(3, ""))
+        // Simulation de retry apres commit dont l'accuse de reception est perdu.
+        write(0, Row(999, "a ignorer"))
+        write(1, Row(4, "autre partition"))
+        withConnection { conn =>
+          Using.resource(conn.createStatement()) { stmt =>
+            Using.resource(stmt.executeQuery(s"SELECT n, label FROM $stage ORDER BY n")) { rs =>
+              val result = Vector.newBuilder[(Int, Option[String])]
+              while (rs.next()) result += ((rs.getInt(1), Option(rs.getString(2))))
+              assert(result.result() == Vector(
+                (1, Some(special)), (2, None), (3, Some("")),
+                (4, Some("autre partition"))))
+            }
+            Using.resource(stmt.executeQuery(s"SELECT count(*) FROM $claims")) { rs =>
+              assert(rs.next() && rs.getLong(1) == 2L)
+            }
+          }
+        }
+      } finally {
+        withConnection { conn =>
+          Using.resource(conn.createStatement()) { stmt =>
+            stmt.execute(s"DROP TABLE IF EXISTS $stage, $claims")
+          }
+        }
+      }
+      assertNoStage()
+    }
+
     test("Chargement reel : doublons conserves, cles stables, autre mois intact") {
       reset()
       val before = seed()

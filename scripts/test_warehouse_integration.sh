@@ -22,7 +22,11 @@ psql_test() {
         -d "$test_db" -v ON_ERROR_STOP=1 "$@"
 }
 
-echo "Base de test isolee : $test_db"
+writer="${NYC_WAREHOUSE_STAGE_WRITER:-jdbc}"
+[[ "$writer" == jdbc || "$writer" == copy ]] || {
+    echo "Writer invalide : jdbc ou copy." >&2; exit 2;
+}
+echo "Base de test isolee : $test_db (writer=$writer)"
 # Le trap n'est arme qu'apres creation reussie de NOTRE base.
 psql_admin -c "CREATE DATABASE \"$test_db\";"
 cleanup() {
@@ -40,7 +44,7 @@ psql_test < "$root/spark_data_integration_exercice3/tests/warehouse_fixture.sql"
 
 (
     cd "$root/spark_data_integration_exercice2"
-    NYC_RUN_INTEGRATION_TESTS=1 POSTGRES_DB="$test_db" \
+    NYC_RUN_INTEGRATION_TESTS=1 POSTGRES_DB="$test_db" NYC_WAREHOUSE_STAGE_WRITER="$writer" \
         sbt -batch "testOnly fr.cytech.integration.WarehouseIntegrationSpec"
 )
 echo "Tests d'integration termines."

@@ -6,7 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 if [[ $# -lt 2 ]]; then
-    echo "Usage : $0 profile|audit|check|clean|run|verify-keys YYYY-MM [YYYY-MM ...]" >&2
+    echo "Usage : $0 profile|audit|check|clean|run|verify-keys|benchmark-stage YYYY-MM [YYYY-MM ...]" >&2
     exit 2
 fi
 if [[ ! -f .env ]]; then
@@ -77,10 +77,10 @@ if [[ -n "${SPARK_IVY_DIR:-}" ]]; then
     deps+=(--conf "spark.jars.ivy=$SPARK_IVY_DIR")
 fi
 main_class=fr.cytech.integration.Main
-if [[ "$1" == verify-keys ]]; then
-    main_class=fr.cytech.integration.KeyParity
-    shift
-fi
+case "$1" in
+    verify-keys) main_class=fr.cytech.integration.KeyParity; shift ;;
+    benchmark-stage) main_class=fr.cytech.integration.StageBenchmark; shift ;;
+esac
 echo "Master : $master"
 exec "$submit" --class "$main_class" \
     --master "$master" --driver-memory "${SPARK_DRIVER_MEMORY:-4g}" \

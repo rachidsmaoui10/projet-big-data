@@ -116,6 +116,126 @@ object WarehousePipeline {
     }
   }
 
+  private def writerFor(value: String): String = {
+    require(Set("jdbc", "copy").contains(value),
+      "NYC_WAREHOUSE_STAGE_WRITER doit etre jdbc ou copy")
+    value
+  }
+
+  private def withStage[A](
+      conn: Connection,
+      prepared: DataFrame,
+      expectedDates: Map[String, Long],
+      url: String,
+      user: String,
+      password: String,
+      writer: String
+  )(operation: (String, Long) => A): A = {
+    writerFor(writer)
+    val stage =
+      "dw.stage_" + UUID.randomUUID().toString.replace("-", "")
+    val claims = stage + "_parts"
+    try {
+      execute(conn, s"CREATE UNLOGGED TABLE $stage (LIKE dw.fact_trip)")
+      execute(conn, s"""
+        ALTER TABLE $stage
+          DROP COLUMN trip_id,
+          ALTER COLUMN source_month TYPE TEXT,
+          ALTER COLUMN pickup_datetime TYPE TEXT,
+          ALTER COLUMN dropoff_datetime TYPE TEXT,
+          ALTER COLUMN pickup_date TYPE TEXT,
+          ALTER COLUMN dropoff_date TYPE TEXT,
+          ALTER COLUMN quality_flags TYPE TEXT
+      """)
+      if (writer == "copy") {
+        execute(conn, s"CREATE UNLOGGED TABLE $claims (partition_id INTEGER PRIMARY KEY)")
+      }
+
+      log.info(s"Chargement de la table de transit : $writer")
+      val started = System.nanoTime()
+      writer match {
+        case "jdbc" =>
+          prepared.coalesce(3).write
+            .format("jdbc")
+            .option("url", url)
+            .option("dbtable", stage)
+            .option("user", user)
+            .option("password", password)
+            .option("driver", "org.postgresql.Driver")
+            .option("batchsize", "2000")
+            .option("numPartitions", "3")
+            .option("isolationLevel", "READ_COMMITTED")
+            .mode("append")
+            .save()
+        case "copy" => StageCopy.write(prepared, url, user, password, stage, claims)
+      }
+      val elapsedMs = (System.nanoTime() - started) / 1000000L
+
+      val stageCounts = counts(conn, stage)
+      verifyCounts(stageCounts, expectedDates)
+      log.info(s"Comptages du transit valides : $stageCounts")
+      log.info(s"Transit : writer=$writer, rows=${stageCounts.values.sum}, ms=$elapsedMs")
+      operation(stage, elapsedMs)
+    } finally {
+      try {
+        execute(conn, s"DROP TABLE IF EXISTS $stage, $claims")
+      } catch {
+        case NonFatal(e) => log.warn(s"Transit non supprime : $stage", e)
+      }
+    }
+  }
+
+  // Benchmark sans modification des faits, de l'audit ni du lac.
+  // Les stages sont independants et supprimes apres chaque mesure.
+  def benchmarkStage(valid: DataFrame, month: String, expected: Long): Unit = {
+    require(expected > 0, "Aucun trajet a comparer")
+    val host = SparkRuntime.required("POSTGRES_HOST")
+    val port = SparkRuntime.required("POSTGRES_PORT")
+    val database = SparkRuntime.required("POSTGRES_DB")
+    val user = SparkRuntime.required("POSTGRES_USER")
+    val password = SparkRuntime.required("POSTGRES_PASSWORD")
+    val url =
+      s"jdbc:postgresql://$host:$port/$database?reWriteBatchedInserts=true"
+    val date = java.time.YearMonth.parse(month).atDay(1).toString
+    val prepared = transform(valid)
+      .persist(org.apache.spark.storage.StorageLevel.MEMORY_AND_DISK)
+    Class.forName("org.postgresql.Driver")
+    try {
+      require(prepared.count() == expected, "Source du benchmark modifiee")
+      Using.resource(DriverManager.getConnection(url, user, password)) { conn =>
+        // ABBA : limiter le biais de cache et d'ordre de passage.
+        val results = Vector("jdbc", "copy", "copy", "jdbc").map { writer =>
+          withStage(conn, prepared, Map(date -> expected), url, user, password,
+            writer) { (stage, elapsedMs) =>
+            val signature = Using.resource(conn.createStatement()) { stmt =>
+              Using.resource(stmt.executeQuery(
+                s"""SELECT count(*), sum(total_amount), sum(duration_seconds),
+                   |count(rate_code_id), count(passenger_count),
+                   |count(*) FILTER (WHERE is_ml_eligible),
+                   |sum(hashtextextended(row_to_json(t)::text, 0)::numeric),
+                   |count(*) FILTER (WHERE trip_key ~ '^[0-9a-f]{64}$$')
+                   |FROM $stage t""".stripMargin
+              )) { rs =>
+                require(rs.next(), "Signature de transit absente")
+                (1 to 8).map(i => rs.getString(i)).toVector
+              }
+            }
+            require(signature.last == expected.toString, "Empreintes invalides")
+            (writer, elapsedMs, signature)
+          }
+        }
+        require(results.map(_._3).distinct.size == 1,
+          "Signatures des stages differentes")
+        log.info(s"Signature de controle commune : ${results.head._3.mkString(", ")}")
+        results.groupBy(_._1).toVector.sortBy(_._1).foreach { case (writer, runs) =>
+          val times = runs.map(_._2)
+          log.info(s"BENCHMARK_STAGE writer=$writer rows=$expected " +
+            s"ms=${times.mkString(",")} mean_ms=${times.sum.toDouble / times.size}")
+        }
+      }
+    } finally prepared.unpersist()
+  }
+
   def load(
       valid: DataFrame,
       expected: Map[String, Long],
@@ -141,55 +261,15 @@ object WarehousePipeline {
 
     val predicate = s"source_month IN ($dateList)"
 
-    val stage =
-      "dw.stage_" + UUID.randomUUID().toString.replace("-", "")
-
     val prepared = transform(valid)
     val columns = prepared.columns.toVector
-
+    val writer = writerFor(sys.env.getOrElse("NYC_WAREHOUSE_STAGE_WRITER", "copy"))
     Class.forName("org.postgresql.Driver")
 
     Using.resource(DriverManager.getConnection(url, user, password)) { conn =>
-
-      try {
-        log.info("\n=== BRANCHE 2 : TRANSFORMATIONS OLAP ===")
-
-        execute(conn, s"""
-          CREATE UNLOGGED TABLE $stage (LIKE dw.fact_trip)
-        """)
-
-        execute(conn, s"""
-          ALTER TABLE $stage
-            DROP COLUMN trip_id,
-            ALTER COLUMN source_month TYPE TEXT,
-            ALTER COLUMN pickup_datetime TYPE TEXT,
-            ALTER COLUMN dropoff_datetime TYPE TEXT,
-            ALTER COLUMN pickup_date TYPE TEXT,
-            ALTER COLUMN dropoff_date TYPE TEXT,
-            ALTER COLUMN quality_flags TYPE TEXT
-        """)
-
-        log.info("Chargement de la table de transit")
-
-        prepared.coalesce(3).write
-          .format("jdbc")
-          .option("url", url)
-          .option("dbtable", stage)
-          .option("user", user)
-          .option("password", password)
-          .option("driver", "org.postgresql.Driver")
-          .option("batchsize", "2000")
-          .option("numPartitions", "3")
-          .option("isolationLevel", "READ_COMMITTED")
-          .mode("append")
-          .save()
-
-        val stageCounts = counts(conn, stage)
-
-        verifyCounts(stageCounts, expectedDates)
-
-        log.info(s"Comptages du transit valides : $stageCounts")
-
+      log.info("\n=== BRANCHE 2 : TRANSFORMATIONS OLAP ===")
+      withStage(conn, prepared, expectedDates, url, user, password, writer) {
+          (stage, _) =>
         val selectColumns = columns.map {
           case name @ ("source_month" | "pickup_date" | "dropoff_date") =>
             s"$name::DATE"
@@ -203,6 +283,7 @@ object WarehousePipeline {
           case name => name
         }.mkString(", ")
 
+        val publicationStarted = System.nanoTime()
         val inserted = inTransaction(conn) {
           execute(conn,
             "LOCK TABLE dw.fact_trip IN SHARE ROW EXCLUSIVE MODE")
@@ -230,20 +311,14 @@ object WarehousePipeline {
           audit.foreach(_.recordWarehouse(conn))
           inserted
         }
-        log.info(s"Data Warehouse : $inserted trajets integres")
+        val publicationMs = (System.nanoTime() - publicationStarted) / 1000000L
+        log.info(s"Data Warehouse : $inserted trajets integres, publication_ms=$publicationMs")
 
         try execute(conn, "ANALYZE dw.fact_trip")
         catch {
           case NonFatal(error) => log.warn("ANALYZE apres publication a relancer", error)
         }
 
-      } finally {
-        try {
-          execute(conn, s"DROP TABLE IF EXISTS $stage")
-        } catch {
-          case NonFatal(e) =>
-            log.warn(s"Table de transit non supprimee : $stage", e)
-        }
       }
     }
   }
