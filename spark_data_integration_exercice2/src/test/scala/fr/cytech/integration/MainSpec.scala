@@ -1,0 +1,167 @@
+package fr.cytech.integration
+
+import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.functions._
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.funsuite.AnyFunSuite
+
+class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
+
+  private var spark: SparkSession = _
+  private val zones = Set(1, 2, 132, 138, 264, 265)
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+
+    spark = SparkSession.builder()
+      .appName("TaxiQualityTests")
+      .master("local[2]")
+      .config("spark.ui.enabled", "false")
+      .config("spark.driver.host", "127.0.0.1")
+      .config("spark.driver.bindAddress", "127.0.0.1")
+      .config("spark.sql.shuffle.partitions", "2")
+      .getOrCreate()
+
+    spark.sparkContext.setLogLevel("WARN")
+  }
+
+  override def afterAll(): Unit = {
+    try {
+      if (spark != null) spark.stop()
+    } finally {
+      super.afterAll()
+    }
+  }
+
+  private def base: DataFrame = {
+    val columns = Vector(
+      lit(1).alias("VendorID"),
+      lit("2025-01-15 12:00:00").cast("timestamp_ntz")
+        .alias("tpep_pickup_datetime"),
+      lit("2025-01-15 12:15:00").cast("timestamp_ntz")
+        .alias("tpep_dropoff_datetime"),
+      lit(1L).alias("passenger_count"),
+      lit(4.0).alias("trip_distance"),
+      lit(1L).alias("RatecodeID"),
+      lit("N").alias("store_and_fwd_flag"),
+      lit(1).alias("PULocationID"),
+      lit(2).alias("DOLocationID"),
+      lit(1L).alias("payment_type"),
+      lit("2025-01").alias("_source_month")
+    )
+
+    val money = TaxiQuality.moneyColumns.map { name =>
+      lit(
+        if (Set("fare_amount", "total_amount").contains(name))
+          20.0 else 0.0
+      ).alias(name)
+    }
+
+    spark.range(1).select((columns ++ money): _*)
+  }
+
+  private def errors(df: DataFrame): Set[String] =
+    TaxiQuality.validate(df, zones)
+      .select("_errors").first()
+      .getSeq[String](0).toSet
+
+  test("Un trajet valide est accepte") {
+    assert(errors(base).isEmpty)
+  }
+
+  test("Les champs nulls des Flex Fare sont acceptes") {
+    val flex = base
+      .withColumn("payment_type", lit(0L))
+      .withColumn("passenger_count", lit(null).cast("long"))
+      .withColumn("RatecodeID", lit(null).cast("long"))
+      .withColumn("store_and_fwd_flag", lit(null).cast("string"))
+      .withColumn("congestion_surcharge", lit(null).cast("double"))
+      .withColumn("Airport_fee", lit(null).cast("double"))
+
+    assert(errors(flex).isEmpty)
+  }
+
+  test("Les champs manquants hors Flex Fare sont rejetes") {
+    assert(errors(base.withColumn(
+      "passenger_count", lit(null).cast("long")
+    )).contains("passenger_count"))
+  }
+
+  test("Les codes invalides sont rejetes") {
+    val invalid = base
+      .withColumn("VendorID", lit(99))
+      .withColumn("RatecodeID", lit(8L))
+      .withColumn("payment_type", lit(12L))
+      .withColumn("store_and_fwd_flag", lit("X"))
+
+    assert(Set("VendorID", "RatecodeID", "payment_type",
+      "store_and_fwd_flag").subsetOf(errors(invalid)))
+  }
+
+  test("Les zones inconnues du referentiel sont rejetees") {
+    val invalid = base
+      .withColumn("PULocationID", lit(999))
+      .withColumn("DOLocationID", lit(-1))
+
+    assert(Set("PULocationID", "DOLocationID")
+      .subsetOf(errors(invalid)))
+  }
+
+  test("Les codes officiels inconnus restent acceptes") {
+    val unknown = base
+      .withColumn("RatecodeID", lit(99L))
+      .withColumn("DOLocationID", lit(265))
+
+    assert(errors(unknown).isEmpty)
+  }
+
+  test("Les distances invalides sont rejetees") {
+    Seq(-1.0, 501.0, Double.NaN, Double.PositiveInfinity)
+      .foreach { value =>
+        assert(errors(base.withColumn(
+          "trip_distance", lit(value)
+        )).contains("trip_distance"))
+      }
+  }
+
+  test("Toutes les colonnes monetaires sont controlees") {
+    TaxiQuality.moneyColumns.foreach { name =>
+      assert(errors(base.withColumn(
+        name, lit(Double.NaN)
+      )).contains(name))
+    }
+  }
+
+  test("Une duree negative est rejetee") {
+    val invalid = base.withColumn(
+      "tpep_dropoff_datetime",
+      lit("2025-01-15 11:00:00").cast("timestamp_ntz")
+    )
+
+    assert(errors(invalid).contains("tpep_dropoff_datetime"))
+  }
+
+  test("Les montants extremes sont rejetes") {
+    assert(errors(base.withColumn(
+      "total_amount", lit(5000.0)
+    )).contains("total_amount"))
+  }
+
+  test("Les ajustements negatifs sont conserves mais exclus du ML") {
+    val adjustment = base
+      .withColumn("total_amount", lit(-20.0))
+
+    val result = TaxiQuality.validate(adjustment, zones)
+
+    assert(errors(adjustment).isEmpty)
+    assert(!result.select("is_ml_eligible").first().getBoolean(0))
+    assert(result.select("_flags").first()
+      .getSeq[String](0).contains("SIGNED_AMOUNT"))
+  }
+
+  test("Une colonne obligatoire manquante invalide le schema") {
+    intercept[IllegalArgumentException] {
+      TaxiQuality.validate(base.drop("VendorID"), zones)
+    }
+  }
+}

@@ -24,3 +24,24 @@
 Le bucket nyc-taxi contient le prefixe nyc_raw/.
 Le fichier de fevrier est absent du dossier local data/raw,
 confirmant le fonctionnement du transfert direct.
+
+## Exercice 2 - Branche 1 (19/12/2026)
+
+- 20 colonnes validees selon le dictionnaire NYC TLC.
+- 12 tests unitaires reussis.
+- 7052769 lignes brutes.
+- 7045249 lignes valides.
+- 7520 lignes en quarantaine.
+- 6651305 lignes eligibles au Machine Learning.
+- Ecriture et relecture Parquet dans RustFS validees.
+- Donnees brutes conservees.
+
+### Decisions de qualite
+
+- Champs manquants Flex Fare conserves.
+- Montants signes conserves et signales.
+- Seuils projet : 500 miles, 24 heures et 1000 USD.
+- Les seuils projet ne sont pas imposes par NYC TLC.
+- Tolerance de date : un jour autour du mois source.
+- Conservation des doublons faute d'identifiant unique.
+- Partitionnement mensuel des donnees nettoyees et rejetees.
