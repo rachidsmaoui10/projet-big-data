@@ -1,7 +1,7 @@
 package fr.cytech.integration
 
 import org.scalatest.funsuite.AnyFunSuite
-import java.io.ByteArrayInputStream
+import java.io.{ByteArrayInputStream, IOException}
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
@@ -49,7 +49,7 @@ class MainSpec extends AnyFunSuite {
     val bytes = "PAR1testPAR1".getBytes(StandardCharsets.US_ASCII)
 
     try {
-      assertThrows[IllegalArgumentException] {
+      assertThrows[IOException] {
         ParquetFiles.saveLocal(
           new ByteArrayInputStream(bytes), 100L, target
         )

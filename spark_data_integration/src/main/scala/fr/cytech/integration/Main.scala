@@ -1,12 +1,13 @@
 package fr.cytech.integration
 
-import java.io.{BufferedInputStream, InputStream, RandomAccessFile}
+import java.io.{BufferedInputStream, IOException, InputStream, RandomAccessFile}
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths, StandardCopyOption}
 import java.time.{Duration, YearMonth}
 import scala.util.Using
+import org.slf4j.LoggerFactory
 
 final case class TaxiMonth(month: YearMonth) {
   def fileName: String =
@@ -76,8 +77,8 @@ object ParquetFiles {
         input, temporary, StandardCopyOption.REPLACE_EXISTING
       )
 
-      require(copied == expectedLength,
-        "La taille telechargee ne correspond pas a la taille attendue")
+      if (copied != expectedLength)
+        throw new IOException("Taille telechargee incomplete")
 
       require(hasMagic(temporary),
         "Signature Parquet invalide")
@@ -98,7 +99,21 @@ object TlcClient {
   def withSource[A](period: TaxiMonth)(
       operation: (InputStream, Long) => A
   ): A = {
-    val request = HttpRequest.newBuilder(period.source)
+    withUri(period.source, 12L) { (input, length) =>
+      input.mark(4)
+      val prefix = input.readNBytes(4)
+      if (prefix.length != 4)
+        throw new IOException("Flux Parquet incomplet")
+      require(ParquetFiles.isMagic(prefix), "Signature Parquet invalide")
+      input.reset()
+      operation(input, length)
+    }
+  }
+
+  def withUri[A](uri: URI, minimumLength: Long)(
+      operation: (InputStream, Long) => A
+  ): A = {
+    val request = HttpRequest.newBuilder(uri)
       .header("Accept-Encoding", "identity")
       .timeout(Duration.ofMinutes(10))
       .GET()
@@ -108,20 +123,15 @@ object TlcClient {
       http.send(request, HttpResponse.BodyHandlers.ofInputStream())
 
     Using.resource(new BufferedInputStream(response.body())) { input =>
-      require(response.statusCode() == 200,
-        s"Erreur HTTP ${response.statusCode()} : ${period.source}")
+      if (response.statusCode() != 200)
+        throw new HttpStatusException(response.statusCode(), uri)
 
       val length = response.headers()
         .firstValueAsLong("Content-Length")
         .orElse(-1L)
 
-      require(length >= 12,
+      require(length >= minimumLength,
         "Taille du fichier absente ou invalide")
-
-      input.mark(4)
-      require(ParquetFiles.isMagic(input.readNBytes(4)),
-        "Signature Parquet invalide")
-      input.reset()
 
       operation(input, length)
     }
@@ -129,6 +139,8 @@ object TlcClient {
 }
 
 object Main {
+  private val log = LoggerFactory.getLogger(getClass)
+
   def main(args: Array[String]): Unit = {
     args.toList match {
       case "download" :: month :: Nil =>
@@ -141,13 +153,15 @@ object Main {
         if (Files.exists(target)) {
           require(ParquetFiles.hasMagic(target),
             "Le fichier existant est invalide")
-          println(s"Fichier deja present : $target")
+          log.info(s"Fichier deja present : $target")
         } else {
-          val path = TlcClient.withSource(period) { (input, length) =>
-            ParquetFiles.saveLocal(input, length, target)
+          val path = TransferRetry.run() {
+            TlcClient.withSource(period) { (input, length) =>
+              ParquetFiles.saveLocal(input, length, target)
+            }
           }
-          println(s"Telechargement termine : $path")
-          println(s"Taille : ${Files.size(path)} octets")
+          log.info(s"Telechargement termine : $path")
+          log.info(s"Taille : ${Files.size(path)} octets")
         }
 
       case "upload" :: month :: Nil =>
@@ -158,12 +172,18 @@ object Main {
       case "direct" :: month :: Nil =>
         RustFsStorage.direct(TaxiMonth.parse(month))
 
+      case "download-zones" :: Nil =>
+        val directory = Paths.get(
+          sys.env.getOrElse("REFERENCE_DIR", "../data/external")
+        )
+        RustFsStorage.downloadZones(directory)
+
       case "list" :: Nil =>
         RustFsStorage.list()
 
       case _ =>
         throw new IllegalArgumentException(
-          "Usage : download|upload|direct YYYY-MM, ou list"
+          "Usage : download|upload|direct YYYY-MM, ou download-zones, ou list"
         )
     }
   }
@@ -171,6 +191,7 @@ object Main {
 
 
 object RustFsStorage {
+  private val log = LoggerFactory.getLogger(getClass)
   import java.io.OutputStream
   import java.security.{DigestInputStream, MessageDigest}
   import java.util.HexFormat
@@ -180,6 +201,8 @@ object RustFsStorage {
     AwsBasicCredentials, StaticCredentialsProvider
   }
   import software.amazon.awssdk.core.sync.RequestBody
+  import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration
+  import software.amazon.awssdk.retries.StandardRetryStrategy
   import software.amazon.awssdk.core.checksums.{
     RequestChecksumCalculation, ResponseChecksumValidation
   }
@@ -192,12 +215,12 @@ object RustFsStorage {
       throw new IllegalArgumentException(s"Variable manquante : $name")
     }
 
-  private def withClient[A](
+  private def withClient[A](singleAttempt: Boolean = false)(
       operation: (S3Client, String) => A
   ): A = {
     val bucket = required("S3_BUCKET")
 
-    val client = S3Client.builder()
+    val builder = S3Client.builder()
       .endpointOverride(URI.create(required("S3_ENDPOINT")))
       .region(Region.US_EAST_1)
       .credentialsProvider(
@@ -211,9 +234,18 @@ object RustFsStorage {
       .forcePathStyle(true)
       .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
       .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
-      .build()
 
-    Using.resource(client) { s3 =>
+    // Le flux HTTP direct n'est pas rejouable : les reprises sont
+    // effectuees au niveau de la commande, avec un nouveau flux.
+    if (singleAttempt) {
+      builder.overrideConfiguration(
+        ClientOverrideConfiguration.builder()
+          .retryStrategy(StandardRetryStrategy.builder().maxAttempts(1).build())
+          .build()
+      )
+    }
+
+    Using.resource(builder.build()) { s3 =>
       ensureBucket(s3, bucket)
       operation(s3, bucket)
     }
@@ -230,7 +262,7 @@ object RustFsStorage {
         client.createBucket(
           CreateBucketRequest.builder().bucket(bucket).build()
         )
-        println(s"Bucket cree : $bucket")
+        log.info(s"Bucket cree : $bucket")
     }
   }
 
@@ -281,27 +313,27 @@ object RustFsStorage {
   private def verify(
       client: S3Client,
       bucket: String,
-      period: TaxiMonth,
+      key: String,
       length: Long,
       expectedHash: String
   ): Unit = {
     require(
-      existingSize(client, bucket, period.objectKey).contains(length),
+      existingSize(client, bucket, key).contains(length),
       "Taille S3 incorrecte"
     )
 
     val remoteHash = Using.resource(
       client.getObject(
         GetObjectRequest.builder()
-          .bucket(bucket).key(period.objectKey).build()
+          .bucket(bucket).key(key).build()
       )
     )(input => sha256(input))
 
     require(remoteHash == expectedHash, "SHA-256 S3 incorrect")
 
-    println(s"Objet verifie : s3://$bucket/${period.objectKey}")
-    println(s"Taille : $length octets")
-    println(s"SHA-256 : $remoteHash")
+    log.info(s"Objet verifie : s3://$bucket/$key")
+    log.info(s"Taille : $length octets")
+    log.info(s"SHA-256 : $remoteHash")
   }
 
   def upload(period: TaxiMonth, directory: Path): Unit = {
@@ -313,11 +345,11 @@ object RustFsStorage {
     val length = Files.size(file)
     val hash = Using.resource(Files.newInputStream(file))(sha256)
 
-    withClient { (client, bucket) =>
+    withClient() { (client, bucket) =>
       existingSize(client, bucket, period.objectKey) match {
         case Some(size) =>
           require(size == length, "Objet existant de taille differente")
-          println("Objet deja present, aucun ecrasement")
+          log.info("Objet deja present, aucun ecrasement")
 
         case None =>
           client.putObject(
@@ -326,12 +358,12 @@ object RustFsStorage {
           )
       }
 
-      verify(client, bucket, period, length, hash)
+      verify(client, bucket, period.objectKey, length, hash)
     }
   }
 
-  def direct(period: TaxiMonth): Unit = {
-    withClient { (client, bucket) =>
+  def direct(period: TaxiMonth): Unit = TransferRetry.run() {
+    withClient(singleAttempt = true) { (client, bucket) =>
       TlcClient.withSource(period) { (input, length) =>
         val digest = MessageDigest.getInstance("SHA-256")
         val stream = new DigestInputStream(input, digest)
@@ -339,11 +371,9 @@ object RustFsStorage {
         existingSize(client, bucket, period.objectKey) match {
           case Some(size) =>
             require(size == length, "Objet existant de taille differente")
-            require(
-              stream.transferTo(OutputStream.nullOutputStream()) == length,
-              "Flux source incomplet"
-            )
-            println("Objet deja present, aucun ecrasement")
+            if (stream.transferTo(OutputStream.nullOutputStream()) != length)
+              throw new IOException("Flux source incomplet")
+            log.info("Objet deja present, aucun ecrasement")
 
           case None =>
             client.putObject(
@@ -353,13 +383,45 @@ object RustFsStorage {
         }
 
         val hash = HexFormat.of().formatHex(digest.digest())
-        verify(client, bucket, period, length, hash)
+        verify(client, bucket, period.objectKey, length, hash)
       }
     }
   }
 
+  def downloadZones(directory: Path): Unit = TransferRetry.run() {
+    val file = directory.resolve(ZoneReference.fileName)
+    val path = if (Files.exists(file)) {
+      ZoneReference.validate(file)
+      file
+    } else {
+      TlcClient.withUri(ZoneReference.source, 1L) { (input, length) =>
+        ZoneReference.saveLocal(input, length, file)
+      }
+    }
+
+    val length = Files.size(path)
+    val hash = Using.resource(Files.newInputStream(path))(sha256)
+
+    withClient(singleAttempt = true) { (client, bucket) =>
+      existingSize(client, bucket, ZoneReference.objectKey) match {
+        case Some(size) =>
+          require(size == length, "Referentiel distant de taille differente")
+          log.info("Referentiel deja present, aucun ecrasement")
+        case None =>
+          val req = PutObjectRequest.builder()
+            .bucket(bucket).key(ZoneReference.objectKey)
+            .contentType("text/csv")
+            .metadata(Map("source-url" -> ZoneReference.source.toString).asJava)
+            .build()
+          client.putObject(req, RequestBody.fromFile(path))
+      }
+      verify(client, bucket, ZoneReference.objectKey, length, hash)
+      log.info(s"Referentiel local valide : ${path.toAbsolutePath}")
+    }
+  }
+
   def list(): Unit = {
-    withClient { (client, bucket) =>
+    withClient() { (client, bucket) =>
       val query = ListObjectsV2Request.builder()
         .bucket(bucket)
         .prefix("nyc_raw/")
@@ -367,7 +429,7 @@ object RustFsStorage {
 
       client.listObjectsV2Paginator(query).asScala.foreach { page =>
         page.contents().asScala.foreach { item =>
-          println(s"${item.key()} - ${item.size()} octets")
+          Console.out.printf("%s - %d octets%n", item.key(), item.size())
         }
       }
     }

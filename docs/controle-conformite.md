@@ -129,3 +129,17 @@ confirmant le fonctionnement du transfert direct.
   exécutions validées ont été réalisées via SBT sous Ubuntu WSL2 ; les projets
   sont importables comme projets SBT, mais l'ouverture dans IntelliJ n'a pas
   été vérifiée.
+
+## Revue technique - Exercice 1
+
+- Automatisation du téléchargement du référentiel TLC.
+- Validation des 265 identifiants de zones.
+- Stockage du référentiel sous nyc_reference/ dans RustFS.
+- Trois tentatives maximum sur erreur transitoire.
+- Réouverture du flux à chaque nouvelle tentative.
+- Journalisation technique avec SLF4J.
+- 15 tests unitaires réussis.
+- Téléchargement et nouveaux transferts réels vérifiés.
+- Empreintes SHA-256 identiques aux données initiales.
+- Absence d'écrasement en réexécution séquentielle.
+- Limite : coupure réseau testée par simulation unitaire.
