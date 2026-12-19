@@ -20,12 +20,18 @@ KEY_COLUMNS = [
 
 
 def compare(reference, aggregate):
-    """Verifier toutes les colonnes, avec tolerance pour les seuls flottants.
+    """Comparer les résultats sur faits et agrégats.
 
     Parameters
     ----------
     reference, aggregate : pandas.DataFrame
-        Resultats obtenus au meme perimetre sur faits et agregats.
+        Résultats obtenus au même périmètre sur les faits et les agrégats.
+
+    Raises
+    ------
+    AssertionError
+        Écart sur une colonne exacte ou sur un flottant au-delà de la
+        tolérance numérique.
     """
     exact = [column for column in reference if column not in FLOAT_COLUMNS]
     order = KEY_COLUMNS + ["trips", "amount_cents"]

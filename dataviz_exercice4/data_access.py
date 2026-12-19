@@ -212,7 +212,20 @@ GROUP BY a.kind, a.detail_id, r.rate_name, z.zone_name, d.zone_name
 
 
 def connect():
-    """Ouvrir une connexion PostgreSQL."""
+    """Ouvrir une connexion PostgreSQL en lecture seule.
+
+    Returns
+    -------
+    psycopg.Connection
+        Connexion construite depuis les variables d'environnement.
+
+    Raises
+    ------
+    KeyError
+        Variable d'environnement requise absente.
+    psycopg.Error
+        Échec de connexion au serveur.
+    """
     conn = psycopg.connect(
         host=os.environ["POSTGRES_HOST"],
         port=os.environ["POSTGRES_PORT"],
@@ -226,7 +239,13 @@ def connect():
 
 
 def load_options():
-    """Charger les valeurs disponibles pour les filtres."""
+    """Charger les valeurs disponibles pour les filtres.
+
+    Returns
+    -------
+    tuple of tuple
+        Mois sources agrégés, districts et modes de paiement triés.
+    """
     with connect() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -294,7 +313,23 @@ def load_dashboard(months, departures, arrivals, payments, hours,
 
 
 def verify_aggregates(data):
-    """Vérifier la conservation des effectifs et des montants."""
+    """Vérifier la conservation des effectifs et des montants.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Résultat OLAP contenant une section total et les ventilations.
+
+    Returns
+    -------
+    pandas.Series
+        Ligne des indicateurs globaux.
+
+    Raises
+    ------
+    AssertionError
+        Une ventilation complète ne rejoint pas le total global.
+    """
     total = data.loc[data["section"] == "total"].iloc[0]
 
     for section in (
