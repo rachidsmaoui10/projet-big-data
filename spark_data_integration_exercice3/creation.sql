@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
     airport_fee NUMERIC(12,2)
         CHECK (airport_fee BETWEEN -1000 AND 1000),
 
-    cbd_congestion_fee NUMERIC(12,2) NOT NULL
+    cbd_congestion_fee NUMERIC(12,2)
         CHECK (cbd_congestion_fee BETWEEN -1000 AND 1000),
 
     quality_flags JSONB NOT NULL DEFAULT '[]'::JSONB,
@@ -167,6 +167,9 @@ CREATE TABLE IF NOT EXISTS dw.fact_trip (
                 AND airport_fee IS NOT NULL
             )
         ),
+
+    CONSTRAINT chk_cbd_required_from_2025
+        CHECK (source_month < DATE '2025-01-01' OR cbd_congestion_fee IS NOT NULL),
 
     CONSTRAINT chk_quality_flags
         CHECK (jsonb_typeof(quality_flags) = 'array')

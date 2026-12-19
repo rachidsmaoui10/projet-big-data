@@ -7,9 +7,9 @@ name := "spark_data_integration_exercice2"
 val sparkVersion = "4.2.0"
 
 libraryDependencies ++= Seq(
-  "org.apache.spark" %% "spark-core" % sparkVersion,
-  "org.apache.spark" %% "spark-sql" % sparkVersion,
-  "org.apache.spark" %% "spark-hadoop-cloud" % sparkVersion,
+  "org.apache.spark" %% "spark-core" % sparkVersion % "provided",
+  "org.apache.spark" %% "spark-sql" % sparkVersion % "provided",
+  "org.apache.spark" %% "spark-hadoop-cloud" % sparkVersion % "provided",
   "org.scalatest" %% "scalatest" % "3.2.19" % Test
 )
 
@@ -36,3 +36,12 @@ Test / fork := true
 Test / javaOptions ++= runtimeOptions
 Test / parallelExecution := false
 libraryDependencies += "org.postgresql" % "postgresql" % "42.7.15"
+
+// Le cluster fournit Spark, Hadoop et Scala. Le JAR contient le code et JDBC.
+assembly / mainClass := Some("fr.cytech.integration.Main")
+assembly / assemblyJarName := "nyc-taxi-integration.jar"
+assembly / assemblyOption := (assembly / assemblyOption).value.withIncludeScala(false)
+
+// Pour le developpement local seulement, sbt run retrouve les dependances
+// provided. Cette surcharge est limitee a run, pas a l'assembly.
+Compile / run / fullClasspath := (Compile / fullClasspath).value

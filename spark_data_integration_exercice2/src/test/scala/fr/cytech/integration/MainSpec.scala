@@ -189,4 +189,91 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(result.getAs[Short]("payment_type_id") == 0)
   }
 
+
+  private def historicalRaw: DataFrame = base.drop("_source_month")
+    .withColumn("tpep_pickup_datetime",
+      lit("2024-12-15 12:00:00").cast("timestamp_ntz"))
+    .withColumn("tpep_dropoff_datetime",
+      lit("2024-12-15 12:15:00").cast("timestamp_ntz"))
+
+  test("Schema 2024 sans CBD : NULL conserve dans les deux branches") {
+    val normalized = TaxiSchema.normalize(
+      historicalRaw.drop("cbd_congestion_fee"), "2024-12")
+    val validated = TaxiQuality.validate(
+      normalized.withColumn("_source_month", lit("2024-12")), zones)
+    val row = validated.first()
+
+    assert(row.getSeq[String](row.fieldIndex("_errors")).isEmpty)
+    assert(row.isNullAt(row.fieldIndex("cbd_congestion_fee")))
+    assert(row.getSeq[String](row.fieldIndex("_flags"))
+      .contains("CBD_NOT_APPLICABLE"))
+    assert(row.getAs[Boolean]("is_ml_eligible"))
+
+    val olap = WarehousePipeline.transform(validated).first()
+    assert(olap.isNullAt(olap.fieldIndex("cbd_congestion_fee")))
+    assert(olap.getAs[String]("source_month") == "2024-12-01")
+  }
+
+  test("Schema 2025 sans CBD : colonne obligatoire") {
+    intercept[IllegalArgumentException] {
+      TaxiSchema.normalize(
+        base.drop("_source_month", "cbd_congestion_fee"), "2025-01")
+    }
+  }
+
+  test("Valeur CBD NULL en 2025 : rejet de la ligne") {
+    assert(errors(base.withColumn(
+      "cbd_congestion_fee", lit(null).cast("double")))
+      .contains("cbd_congestion_fee"))
+  }
+
+  test("Colonne obligatoire absente en 2024 : schema rejete") {
+    intercept[IllegalArgumentException] {
+      TaxiSchema.normalize(historicalRaw.drop("VendorID"), "2024-12")
+    }
+  }
+
+  test("Casse, colonnes supplementaires et types numeriques compatibles") {
+    val raw = base.drop("_source_month")
+      .withColumnRenamed("Airport_fee", "airport_fee")
+      .withColumn("VendorID", lit(1L))
+      .withColumn("passenger_count", lit(1.0))
+      .withColumn("new_field", lit("ignore"))
+    val normalized = TaxiSchema.normalize(raw, "2025-01")
+    assert(normalized.columns.toVector == TaxiSchema.columns)
+    assert(normalized.schema("VendorID").dataType.typeName == "integer")
+    assert(normalized.schema("passenger_count").dataType.typeName == "long")
+    assert(errors(normalized.withColumn("_source_month", lit("2025-01")))
+      .isEmpty)
+  }
+
+  test("Conversion fractionnaire en entier : refusee") {
+    intercept[IllegalArgumentException] {
+      TaxiSchema.normalize(base.drop("_source_month")
+        .withColumn("RatecodeID", lit(1.5)), "2025-01")
+    }
+  }
+
+  test("Conversion en entier hors plage : refusee") {
+    intercept[IllegalArgumentException] {
+      TaxiSchema.normalize(base.drop("_source_month")
+        .withColumn("VendorID", lit(Long.MaxValue)), "2025-01")
+    }
+  }
+
+  test("Type texte incompatible avec identifiant numerique : refuse") {
+    intercept[IllegalArgumentException] {
+      TaxiSchema.normalize(base.drop("_source_month")
+        .withColumn("VendorID", lit("1")), "2025-01")
+    }
+  }
+
+  test("Deux colonnes de meme nom sans tenir compte de la casse : refusees") {
+    intercept[IllegalArgumentException] {
+      val raw = base.drop("_source_month")
+        .select(col("*"), col("VendorID").alias("vendorid"))
+      TaxiSchema.normalize(raw, "2025-01")
+    }
+  }
+
 }
