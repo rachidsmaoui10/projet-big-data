@@ -15,8 +15,9 @@ INSERT INTO dw.dim_month VALUES
 INSERT INTO dw.dim_date VALUES
     ('2025-01-15', '2025-01-01', 15, 3, FALSE),
     ('2025-02-15', '2025-02-01', 15, 6, TRUE),
-    ('2025-03-15', '2025-03-01', 15, 6, TRUE);
-INSERT INTO dw.dim_hour VALUES (12);
+    ('2025-03-15', '2025-03-01', 15, 6, TRUE),
+    ('2025-03-09', '2025-03-01', 9, 7, TRUE);
+INSERT INTO dw.dim_hour VALUES (12), (2), (3);
 INSERT INTO dw.dim_vendor VALUES (1, 'Test vendor');
 INSERT INTO dw.dim_rate_code VALUES (1, 'Standard');
 INSERT INTO dw.dim_payment_type VALUES (1, 'Card');

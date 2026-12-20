@@ -20,6 +20,7 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
       .config("spark.driver.host", "127.0.0.1")
       .config("spark.driver.bindAddress", "127.0.0.1")
       .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.sql.session.timeZone", SparkRuntime.civilTimeZone)
       .getOrCreate()
 
     spark.sparkContext.setLogLevel("WARN")
@@ -139,6 +140,30 @@ class MainSpec extends AnyFunSuite with BeforeAndAfterAll {
     )
 
     assert(errors(invalid).contains("tpep_dropoff_datetime"))
+  }
+
+  test("Durees civiles exactes aux changements d heure de mars et novembre") {
+    val cases = Vector(
+      ("2025-03", "2025-03-09 02:30:00", "2025-03-09 03:29:37", 2, 3),
+      ("2025-11", "2025-11-02 01:30:00", "2025-11-02 02:29:37", 1, 2)
+    )
+    cases.foreach { case (month, pickup, dropoff, puHour, doHour) =>
+      val raw = base
+        .withColumn("_source_month", lit(month))
+        .withColumn("tpep_pickup_datetime", lit(pickup).cast("timestamp_ntz"))
+        .withColumn("tpep_dropoff_datetime", lit(dropoff).cast("timestamp_ntz"))
+      val validated = TaxiQuality.validate(raw, zones)
+      val quality = validated.first()
+      assert(quality.getAs[Long]("duration_seconds") == 3577L)
+      assert(quality.getSeq[String](quality.fieldIndex("_errors")).isEmpty)
+      assert(quality.getAs[Boolean]("is_ml_eligible"))
+      val fact = WarehousePipeline.transform(validated).first()
+      assert(fact.getAs[String]("pickup_datetime") == pickup)
+      assert(fact.getAs[String]("dropoff_datetime") == dropoff)
+      assert(fact.getAs[Short]("pickup_hour") == puHour.toShort)
+      assert(fact.getAs[Short]("dropoff_hour") == doHour.toShort)
+      assert(fact.getAs[String]("trip_key") == quality.getAs[String]("trip_key"))
+    }
   }
 
   test("Les montants extremes sont rejetes") {

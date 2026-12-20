@@ -55,7 +55,7 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
         .config("spark.driver.host", "127.0.0.1")
         .config("spark.driver.bindAddress", "127.0.0.1")
         .config("spark.sql.shuffle.partitions", "2")
-        .config("spark.sql.session.timeZone", "America/New_York")
+        .config("spark.sql.session.timeZone", SparkRuntime.civilTimeZone)
         .getOrCreate()
       spark.sparkContext.setLogLevel("WARN")
     }
@@ -80,13 +80,15 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
       month: String,
       size: Long = 1L,
       price: Double = 20.0,
-      pickupZone: Int = 1
+      pickupZone: Int = 1,
+      pickupTime: Option[String] = None,
+      dropoffTime: Option[String] = None
   ): DataFrame = {
     val columns = Vector(
       lit(1).alias("VendorID"),
-      lit(s"$month-15 12:00:00").cast("timestamp_ntz")
+      lit(pickupTime.getOrElse(s"$month-15 12:00:00")).cast("timestamp_ntz")
         .alias("tpep_pickup_datetime"),
-      lit(s"$month-15 12:15:00").cast("timestamp_ntz")
+      lit(dropoffTime.getOrElse(s"$month-15 12:15:00")).cast("timestamp_ntz")
         .alias("tpep_dropoff_datetime"),
       lit(1L).alias("passenger_count"),
       lit(4.0).alias("trip_distance"),
@@ -275,6 +277,37 @@ class WarehouseIntegrationSpec extends AnyFunSuite with BeforeAndAfterAll {
           )) { rs => assert(rs.next() && rs.getLong(1) == 1L) }
         }
       }
+      assertNoStage()
+    }
+
+    test("Changement d heure : chargement SQL civil exact du 9 mars") {
+      reset()
+      val before = seed()
+      val march = "2025-03"
+      val dst = valid(march,
+        pickupTime = Some("2025-03-09 02:30:00"),
+        dropoffTime = Some("2025-03-09 03:29:37"))
+      val expected = dst.select("trip_key", "duration_seconds").first()
+      assert(expected.getLong(1) == 3577L)
+      tracked(march, 1L)(dst)
+      assert(facts.filterNot(_.month == "2025-03-01") == before)
+      withConnection { conn =>
+        Using.resource(conn.createStatement()) { stmt =>
+          val query = """
+            SELECT trip_key, duration_seconds,
+              pickup_datetime = TIMESTAMP '2025-03-09 02:30:00',
+              dropoff_datetime = TIMESTAMP '2025-03-09 03:29:37',
+              pickup_hour, dropoff_hour
+            FROM dw.fact_trip WHERE source_month = '2025-03-01'
+          """
+          Using.resource(stmt.executeQuery(query)) { rs =>
+            assert(rs.next() && rs.getString(1) == expected.getString(0))
+            assert(rs.getLong(2) == 3577L && rs.getBoolean(3) && rs.getBoolean(4))
+            assert(rs.getInt(5) == 2 && rs.getInt(6) == 3 && !rs.next())
+          }
+        }
+      }
+      assert(audits == Vector(Audit("SUCCESS", true, true)))
       assertNoStage()
     }
 

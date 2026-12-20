@@ -104,7 +104,7 @@ object TaxiQuality {
 
       reason("tpep_dropoff_datetime",
         dropoff.isNotNull && dropoff > pickup &&
-          duration <= 86400
+          duration >= 0 && duration <= 86400
       )
     )
 

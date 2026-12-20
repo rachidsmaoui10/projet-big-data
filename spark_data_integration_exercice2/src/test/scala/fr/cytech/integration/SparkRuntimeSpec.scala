@@ -23,6 +23,13 @@ class SparkRuntimeSpec extends AnyFunSuite {
     assert(configured.get("spark.sql.shuffle.partitions") == "12")
   }
 
+  test("Le fuseau de calcul civil UTC est impose, sans decalage des dates TLC") {
+    val conf = new SparkConf(false)
+      .set("spark.sql.session.timeZone", "America/New_York")
+    val configured = SparkRuntime.configure(conf, None)
+    assert(configured.get("spark.sql.session.timeZone") == "UTC")
+  }
+
   test("SPARK_MASTER peut fournir le master en mode developpement") {
     val configured = SparkRuntime.configure(new SparkConf(false), Some("local[2]"))
 
