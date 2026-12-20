@@ -77,3 +77,37 @@ incohérent ou lié à un autre benchmark. Un artefact déjà présent n'est
 remplacé qu'avec `--replace-existing`. Pour tout changement de contrat,
 effectuer une nouvelle validation et prévoir un autre jeu de test intact ;
 le test historique de mars ne doit pas servir à régler un nouveau modèle.
+
+## Registre de modèles dans RustFS
+
+Le modèle local reste ignoré par Git. Après validation, publier une version
+explicite dans `s3://<bucket>/models/taxi_price/v1/` :
+
+```bash
+sha=$(sha256sum machine-learning_exercice5/models/taxi_price.joblib | cut -d' ' -f1)
+python machine-learning_exercice5/model_registry.py publish \
+  --version v1 --expected-sha256 "$sha"
+python machine-learning_exercice5/model_registry.py verify \
+  --version v1 --expected-sha256 "$sha"
+```
+
+Le registre contient l'artefact, les rapports de validation et de test,
+le benchmark, la sélection et un manifeste SHA-256. Les fichiers sont
+créés sans écrasement (PUT conditionnel, testé sur une clé temporaire).
+Le manifeste publié en dernier signale une version complète. La vérification
+relit chaque objet et contrôle ses octets et les rapports. Une publication
+partielle identique est reprenable ; une version différente est refusée.
+Ce protocole n'est pas une transaction distribuée ni un verrou WORM :
+un administrateur RustFS conserve ses droits de modification.
+
+Restauration dans un nouveau dossier (utiliser une empreinte conservée
+indépendamment du stockage) :
+
+```bash
+python machine-learning_exercice5/model_registry.py download \
+  --version v1 --expected-sha256 "$sha" --output /tmp/taxi_price_v1
+```
+
+Ne désérialiser que des modèles d'origine fiable : SHA-256 contrôle
+l'intégrité, pas l'identité de l'auteur. Les commandes de registre
+ne chargent jamais l'estimateur et ne réentraînent aucun modèle.
