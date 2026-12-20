@@ -30,7 +30,9 @@ la course ; il ne fournit pas un devis avant départ.
   éligibles. Le modèle est figé avant son premier examen. Le script de test
   vérifie l'empreinte, reproduit les résultats de février, puis évalue mars
   sans entraînement ni sélection. Les réexécutions reproduisent ce test ;
-  elles ne constituent pas de nouveaux tests indépendants.
+  elles ne constituent pas de nouveaux tests indépendants. Après correction
+  du calcul des dates civiles Spark, mars a été retraité et évalué à
+  nouveau : même artefact SHA-256, mêmes effectifs et mêmes métriques.
 
 ## Périmètre d'inférence et limites
 
@@ -101,15 +103,22 @@ le test historique de mars ne doit pas servir à régler un nouveau modèle.
 ## Registre de modèles dans RustFS
 
 Le modèle local reste ignoré par Git. Après validation, publier une version
-explicite dans `s3://<bucket>/models/taxi_price/v1/` :
+explicite dans `s3://<bucket>/models/taxi_price/v2/` (exemple pour un
+registre neuf, préfixe libre) :
 
 ```bash
 sha=$(sha256sum machine-learning_exercice5/models/taxi_price.joblib | cut -d' ' -f1)
 python machine-learning_exercice5/model_registry.py publish \
-  --version v1 --expected-sha256 "$sha"
+  --version v2 --expected-sha256 "$sha"
 python machine-learning_exercice5/model_registry.py verify \
-  --version v1 --expected-sha256 "$sha"
+  --version v2 --expected-sha256 "$sha"
 ```
+
+V1 historique a été vérifiée et conservée ; v2 a été publiée et
+vérifiée après la correction du pipeline, avec le même modèle et les
+nouveaux rapports d'évaluation. Les métriques sont identiques. Une
+nouvelle réévaluation peut changer les empreintes des rapports : utiliser
+un préfixe libre (v3, etc.) ou vérifier/restaurer v2 si elle existe.
 
 Le registre contient l'artefact, les rapports de validation et de test,
 le benchmark, la sélection et un manifeste SHA-256. Les fichiers sont
@@ -125,7 +134,7 @@ indépendamment du stockage) :
 
 ```bash
 python machine-learning_exercice5/model_registry.py download \
-  --version v1 --expected-sha256 "$sha" --output /tmp/taxi_price_v1
+  --version v2 --expected-sha256 "$sha" --output /tmp/taxi_price_v2
 ```
 
 Ne désérialiser que des modèles d'origine fiable : SHA-256 contrôle

@@ -36,7 +36,10 @@ flowchart LR
 
 Le périmètre analytique couvre janvier et février 2025 : 7 045 249 trajets
 valides, 177 367 177,54 USD de montant net enregistré. Mars est réservé
-au test final du modèle, sans alimentation du warehouse. L'ensemble
+au test final du modèle dans le projet principal, sans alimentation du
+warehouse de référence. Une validation supplémentaire a chargé mars
+complètement en PostgreSQL dans le clone isolé après correction du
+changement d'heure. L'ensemble
 est exécuté sous Ubuntu/WSL2, Java 17, Scala 2.13.18, Spark 4.2.0,
 RustFS 1.0.7, PostgreSQL 16.16 et Python 3.12. Les temps sont des mesures
 sur ce poste, pas des SLA garantis.
@@ -89,20 +92,34 @@ L'éligibilité ML exige les règles structurelles satisfaites, un paiement
 | Janvier | 3 475 226 | 3 473 035 | 2 191 | 3 276 269 |
 | Février | 3 577 543 | 3 572 214 | 5 329 | 3 375 036 |
 | Janvier + février | 7 052 769 | 7 045 249 | 7 520 | 6 651 305 |
-| Mars (branche 1 seule) | 4 145 257 | 4 122 781 | 22 476 | 3 896 693 |
+| Mars (branche 1 principale ; deux branches dans le clone corrigé) | 4 145 257 | 4 122 781 | 22 476 | 3 896 693 |
 
 Les motifs dominants sont les dates de dépose incohérentes et les
 distances invalides. Plusieurs motifs peuvent concerner une même ligne.
 Le total des motifs n'est donc pas nécessairement le total des rejets.
 Le taux de rejet de janvier–février est de 0,107 %.
 
+**Dates civiles TLC et changement d'heure.** Les timestamps TLC sont
+sans fuseau. La revue indépendante a identifié une interaction entre
+`TimestampNTZ`, `timestampdiff` et le fuseau de session
+`America/New_York`, susceptible de produire des durées incohérentes
+lors du passage à l'heure d'été. Le commit `1be9674` impose UTC comme
+convention de calcul interne, sans modifier les heures civiles
+enregistrées, et vérifie la borne inférieure de la durée. Les tests de
+régression couvrent mars, novembre et la publication PostgreSQL du cas de
+mars. En l'absence d'indication de fuseau dans la source, la différence
+civile ne constitue pas nécessairement la durée physique d'un trajet
+traversant un changement d'heure.
+
 La branche 2 transforme les dates, heures, dimensions et mesures en
 mémoire puis charge les faits. Une empreinte stable SHA-256
 (`trip_key`, contenu métier canonique et mois source) est conservée
 dans les deux branches. Ce n'est pas une clé unique : les occurrences
-de doublons source sont conservées. Les comparaisons exactes des
+de doublons source sont conservées. `trip_id` est une clé technique
+qui peut changer lors d'un rechargement ; `trip_key` porte la stabilité
+du contenu métier, sans être unique. Les comparaisons exactes des
 multisets de clés entre RustFS et PostgreSQL donnent zéro écart dans
-les deux sens pour janvier et février. Les réexécutions séquentielles
+les deux sens pour janvier et février, puis pour mars dans le clone corrigé. Les réexécutions séquentielles
 remplacent le mois, sans ajout multiplicatif de faits.
 
 Le JAR Spark assemblé est lancé par `spark-submit` ; les dépendances
@@ -124,9 +141,10 @@ COPY réduit le temps de transit d'environ 52 % (×2,07 de débit). Le
 chargement par partition Spark associe la revendication de partition
 et COPY dans une transaction, pour éviter de répéter les écritures
 lors d'un retry. Il ne faut pas extrapoler ce gain à l'ensemble de
-l'ETL, dominé par la publication et les index. Tests Scala : 49 tests
-unitaires ; tests PostgreSQL sur base isolée (7 cas pour la version
-COPY finale), dont création de partition et restauration après échec.
+l'ETL, dominé par la publication et les index. Après correction du
+changement d'heure : 51 tests unitaires Scala et 8 tests PostgreSQL
+sur base isolée pour chacun des writers COPY et JDBC, dont création
+de partition, cohérence des durées et restauration après échec.
 
 ## 4. Exercice 3 — Data Warehouse en flocon
 
@@ -291,7 +309,10 @@ date de départ hors des bornes du mois réel ; elles sont exclues de ce
 protocole ML. Février avait déjà été consulté lors de la première version.
 Avant acquisition de mars, l'artefact a été sauvegardé et identifié par
 SHA-256 ; le test a reproduit la validation de février et évalué mars
-sans réentraînement ni sélection. La RMSE finale est inférieure à 10 USD.
+sans réentraînement ni sélection. La réévaluation après correction
+des dates civiles a reproduit strictement les effectifs et les métriques
+de février et mars avec le même artefact. La RMSE finale est inférieure
+à 10 USD.
 RMSE pénalise davantage les grandes erreurs ; MAE exprime l'erreur
 absolue moyenne et biais = moyenne(prédiction − observation).
 
@@ -310,10 +331,13 @@ ainsi qu'un test indépendant de cette chaîne.
 
 Entraînement complet de référence : 10,893 s, 104 arbres, artefact
 296 224 octets. L'inférence de démonstration donne 25,83 USD. Le
-registre `s3://nyc-taxi/models/taxi_price/v1/` conserve le modèle,
+registre `s3://nyc-taxi/models/taxi_price/v2/` conserve le modèle,
 les preuves de benchmark/sélection, validation/test et un manifeste
 SHA-256. Publication avec écriture conditionnelle, relecture intégrale
-et restauration testées ; nouvelle publication identique acceptée.
+et restauration testées sur v1 ; nouvelle publication identique acceptée.
+V1 est préservée et vérifiée ; v2 est publiée et vérifiée, avec la même
+empreinte du modèle et les rapports réévalués. Les métriques numériques
+sont identiques, seuls les temps et la provenance des rapports changent.
 Pas de garantie WORM vis-à-vis d'un administrateur RustFS.
 
 ## 7. Exercice 6 — Orchestration et qualité logicielle
@@ -354,11 +378,32 @@ Le détail des preuves est dans [reproductibilite.md](reproductibilite.md).
 Cette reproduction ne constitue pas un nouveau test ML inédit ni un test
 sur un matériel différent.
 
+Après la revue indépendante, le code corrigé (`1be9674`) a été appliqué
+au clone et le JAR recompilé. L'ETL complet de mars a réussi en
+13 min 02,350 s (COPY du transit : 51,969 s ; publication SQL :
+578,635 s, dont agrégats : 69,145 s). Les effectifs et montants SQL de
+janvier et février sont restés identiques.
+
+| Mois | Faits SQL = Parquet valide | Montant net USD | Durées incohérentes |
+|---|---:|---:|---:|
+| Janvier | 3 473 035 | 88 087 902,67 | 0 |
+| Février | 3 572 214 | 89 279 274,87 | 0 |
+| Mars | 4 122 781 | 108 241 884,93 | 0 |
+| Total (clone) | 11 168 030 | 285 609 062,47 | 0 |
+
+Les trois multisets de clés sont réconciliés sans écart. Le projet
+principal conserve janvier-février dans PostgreSQL ; mars y a été
+retraité dans RustFS en 2 min 43,377 s. L'évaluation du modèle figé
+reproduit les résultats (RMSE mars 5,806682253405992 USD).
+
+
 - Démonstration sur poste unique, pas de validation multi-nœuds ni SLA.
 - Publication mensuelle séquentielle : pas de transaction distribuée
   RustFS/PostgreSQL ; un arrêt brutal peut laisser un audit RUNNING.
   Le remplacement SQL et les agrégats sont atomiques dans PostgreSQL.
 - La performance BI a été mesurée sur 5 scénarios, sans charge concurrente.
+  Elle dépend de la distribution des données et de la compression en
+  agrégats ; le benchmark de référence porte sur janvier et février.
 - Modèle post-trajet, historique court, sous-estimation des montants élevés.
   Tester tout nouveau modèle sur une nouvelle période intacte.
 - Accès locaux, pas de déploiement Internet ni DataHub. En production :

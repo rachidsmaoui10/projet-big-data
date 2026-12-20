@@ -59,11 +59,11 @@
     "2025-02-01",
     "2025-03-01"
   ],
-  "validation_seconds": 9.644997005998448,
+  "validation_seconds": 21.298249573999783,
   "selection_validation_rmse": 5.008600067982879,
   "role": "temporal_validation",
   "source_eligible_rows": 3375036,
   "excluded_outside_period": 31,
   "artifact_sha256": "c44651432d0a6b312c8cb5ab50e315c55fb14a194d25e9ec2267bbdadf4d514b",
-  "original_validation_report_sha256": "f8157540ddca12b090aa6e88f1c5161c26a40805959e2183dae3695b74ef034f"
+  "original_validation_report_sha256": "796deea669a29e2115d34df4a8f7cb3e547aa52c6267930ed3bc8aa0a7e2b874"
 }

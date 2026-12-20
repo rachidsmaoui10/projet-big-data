@@ -22,8 +22,11 @@ Projet CY Tech, Data Engineering pour l'intelligence artificielle.
 | Test ML final, mars 2025 (3 896 662 trajets) | RMSE 5,8067 USD ; MAE 3,1455 USD |
 | Orchestration Airflow, réexécution de janvier | 4 tâches réussies, 337,36 s |
 
-Mars est traité dans le Data Lake uniquement pour le test ML ; les chiffres
-du dashboard portent sur janvier et février. Les chiffres ci-dessus
+Dans le projet principal, mars est traité dans le Data Lake pour le test ML ;
+les chiffres du dashboard portent sur janvier et février. La publication
+complète de mars a également réussi dans le clone isolé après correction
+du changement d'heure : 11 168 030 trajets réconciliés sur trois mois,
+aucune durée incohérente. Voir [la preuve détaillée](docs/reproductibilite.md#validation-après-correction-du-changement-dheure). Les chiffres ci-dessus
 correspondent aux fichiers et exécutions de référence, non à une garantie
 de reproduction bit à bit si les sources, l'ordre des lignes ou le matériel
 changent.
@@ -208,7 +211,10 @@ bash scripts/run_spark.sh verify-keys 2025-02
 
 Le script lance le JAR assemblé par `spark-submit` avec un driver de 4 Gio,
 les dépendances Spark en provided et le connecteur S3A adapté à Hadoop 3.5.0.
-Le master est configurable. Sur le poste de référence, les deux mois sont
+Le master est configurable. Les dates TLC sont sans fuseau : Spark impose
+UTC comme convention interne de calcul civil, sans décaler les heures
+locales enregistrées. Les durées sont contrôlées entre 0 et 86 400 secondes.
+Sur le poste de référence, les deux mois sont
 traités successivement afin de maîtriser la RAM. Sur un environnement
 dimensionné, la commande multi-mois équivalente est :
 
@@ -298,16 +304,21 @@ un nouveau modèle. Vérifier `rmse_below_10` dans le rapport final.
 
 ```bash
 python machine-learning_exercice5/model_registry.py publish \
-  --version v1 --expected-sha256 "$model_sha"
+  --version v2 --expected-sha256 "$model_sha"
 python machine-learning_exercice5/model_registry.py verify \
-  --version v1 --expected-sha256 "$model_sha"
+  --version v2 --expected-sha256 "$model_sha"
 python machine-learning_exercice5/inference.py \
   --pickup-datetime '2025-02-15 18:30:00' --distance 3.2 \
   --duration 900 --pickup-zone 161 --dropoff-zone 237 --rate-code 1
 ```
 
-La version v1 ne peut pas être remplacée avec un contenu divergent par
-ce script. Sur un RustFS contenant déjà le modèle de référence, préférer
+L'exemple suppose un registre neuf (préfixe v2 libre). La version v1
+historique reste intacte ; v2 contient le même modèle et les rapports
+réévalués après correction des durées civiles. Les métriques sont
+identiques, mais les temps et empreintes des rapports ont changé.
+Une version publiée ne peut pas être remplacée avec un contenu divergent :
+si v2 existe déjà, la vérifier/restaurer ou choisir un nouveau préfixe libre
+pour une nouvelle exécution (par exemple v3). Sur un RustFS contenant déjà le modèle de référence, préférer
 la restauration vérifiée décrite dans le
 [README ML](machine-learning_exercice5/README.md). L'empreinte historique
 est consignée dans `reports/ml_final_metrics.json` ; l'artefact local
@@ -357,7 +368,9 @@ dans GitHub Actions après publication. Les exécutions documentées sont
 locales. Le pipeline principal du guide a été vérifié sur un clone neuf
 et des volumes distincts ; les tests d’intégration supplémentaires et
 le DAG Airflow ont été exécutés sur le projet original, et non répétés
-dans ce clone. La CI distante reste à confirmer.
+dans ce clone initial. Après correction, le clone a aussi chargé le mois
+de mars complet et vérifié la parité des trois mois. La CI distante reste
+à confirmer.
 
 ## Arrêt et sources
 

@@ -1,7 +1,8 @@
 # Contrôle de conformité — revue d'ingénierie
 
 Projet NYC Yellow Taxi — Rachid SMAOUI. État de la revue au 20 décembre 2026,
-après reproduction du pipeline principal sur clone neuf ; CI distante à confirmer. Le rapport demandé
+après reproduction du pipeline principal sur clone neuf et correction du changement
+d'heure ; CI distante à confirmer. Le rapport demandé
 par le sujet est dans [rapport.md](rapport.md) et
 [rapport-projet-big-data.pdf](rapport-projet-big-data.pdf).
 
@@ -30,7 +31,7 @@ par le sujet est dans [rapport.md](rapport.md) et
 | 2.4 | Titres de logs corrigés, schéma non imprimé en production. |
 | 2.5 | Contrat obligatoire/optionnel ; fichier 2024 réellement vérifié, CBD NULL ; contraintes SQL compatibles. |
 | 2.6 | Référentiel zones canonique RustFS. |
-| 2.7 | trip_key SHA-256 stable ; janvier et février : parité exacte des multisets, zéro écart. |
+| 2.7 | trip_key SHA-256 stable ; parité exacte des multisets sur janvier, février et mars dans le clone corrigé, zéro écart. |
 | 2.8 | dw.etl_run, UI Spark, test réel SUCCESS et FAILED ; timestamps de publication. |
 | 2.9 | Modules Scala séparés, exploration dans TaxiExploration.scala, intégration sur PostgreSQL isolé ; rollback vérifié. |
 | 2.10 | COPY par partition, reprise protégée ; benchmark 20,744 s JDBC contre 10,014 s COPY, même signature. |
@@ -40,7 +41,7 @@ par le sujet est dans [rapport.md](rapport.md) et
 | 4.2 | NumPyDoc et Flake8 sans erreur, AST du code préservé lors de la mise en style ; vérification réelle. |
 | 5.1 | Mars acquis après gel de l'artefact ; février reproduit ; test final mars 3 896 662 trajets. |
 | 5.2 | Choix automatique via JSON, politique de tolérance 0,01 USD, contrôles SHA-256 des rapports. |
-| 5.3 | Registre RustFS v1 : publication, vérification, restauration et inférence réelles ; republication identique. |
+| 5.3 | Registre RustFS v1 : publication, vérification, restauration et inférence réelles ; republication identique. v2 publiée et vérifiée : même modèle, nouvelle preuve d'évaluation. |
 | 5.4 | Baseline historique non régénéré retiré du rendu courant. |
 | 5.5 | Périmètre post-trajet explicite ; cible et exclusion des pourboires cash documentées. |
 | 6.1 | DAG mensuel Airflow, 11 tests et 4 tâches réelles réussies ; CI configurée, exécution GitHub en attente. |
@@ -51,11 +52,11 @@ par le sujet est dans [rapport.md](rapport.md) et
 
 - Janvier : brut 3 475 226, valide 3 473 035, rejet 2 191, ML 3 276 269.
 - Février : brut 3 577 543, valide 3 572 214, rejet 5 329, ML 3 375 036.
-- Mars, branche 1 : brut 4 145 257, valide 4 122 781, rejet 22 476,
+- Mars (branche 1 du projet principal ; deux branches dans le clone corrigé) : brut 4 145 257, valide 4 122 781, rejet 22 476,
   ML 3 896 693 ; test borné au mois réel 3 896 662.
 - Montant net total SQL janvier–février : 177 367 177,54 USD.
-- 49 tests unitaires Scala Ex2 ; 7 tests d'intégration COPY dans la
-  version finale, incluant la publication des agrégats et le rollback.
+- Après correction : 51 tests unitaires Scala Ex2 et 8 tests d'intégration
+  dans chacun des modes COPY et JDBC, tous réussis (67 exécutés).
 - Benchmark BI final global : 39,196 s sur faits, 0,713 s médiane sur
   agrégats ; 0,862 s maximum toutes répétitions.
 - Modèle LightGBM, 8 variables, 104 arbres ; janvier 3 276 247 lignes.
@@ -77,6 +78,26 @@ par le sujet est dans [rapport.md](rapport.md) et
 - Entraînement refait : même empreinte SHA-256 ; métriques de février et mars reproduites.
 - Registre v1 publié, vérifié et restauré ; inférence 25,83 USD. Les deux interfaces affichent les résultats attendus.
 - Voir [reproductibilite.md](reproductibilite.md) pour le détail et le périmètre.
+
+## Revue indépendante et correction du changement d'heure
+
+Le commit `1be9674` fixe la convention Spark à UTC pour les dates civiles
+TLC sans fuseau et contrôle explicitement les durées négatives. Trois
+nouveaux tests couvrent les transitions de mars et novembre, le fuseau
+imposé et la publication du cas de mars en PostgreSQL. Le trajet synthétique
+du 9 mars 2025 de 02:30:00 à 03:29:37 a une différence civile de 3 577 s.
+UTC est une convention de calcul, pas une conversion des heures TLC.
+
+- 51/51 tests unitaires Scala, 8/8 COPY, 8/8 JDBC, assembly réussi.
+- Dans le clone corrigé : mars complet (4 122 781 faits, 108 241 884,93 USD),
+  13 min 02,350 s, ETL SUCCESS. Janvier et février restent inchangés.
+- Parité exacte des multisets des trois mois (11 168 030 faits), aucune
+  durée incohérente SQL ; total net 285 609 062,47 USD.
+- Projet principal : mars retraité dans RustFS, sans ajouter mars au BI.
+  Février et mars réévalués sans réentraînement, métriques identiques.
+- Registre v1 vérifié et préservé ; v2 publiée et vérifiée avec le même
+  artefact SHA-256 et les nouveaux rapports. Détail dans
+  [reproductibilite.md](reproductibilite.md#validation-après-correction-du-changement-dheure).
 
 ## Écarts assumés et limites
 
@@ -101,6 +122,10 @@ par le sujet est dans [rapport.md](rapport.md) et
   pré-optimisation ; le contrôle de parité et l’affichage du clone ont
   confirmé les données après optimisation. Le montant reconstitué de
   25,83 USD a été observé aussi dans l’interface ML du clone.
+- Le calcul civil ne prétend pas retrouver la durée physique réelle lors
+  d'une transition horaire en l'absence de fuseau dans la source TLC.
+- La performance BI dépend du volume, de la distribution des groupes et
+  du matériel ; les mesures de référence ne sont pas un SLA.
 - Reproduction sur le même poste, pas sur une autre machine ; DAG Airflow
   et tests d’intégration supplémentaires exécutés sur le projet original.
   CI distante, publication GitHub et envoi au professeur restent à confirmer.
