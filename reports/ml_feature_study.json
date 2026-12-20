@@ -1,0 +1,610 @@
+{
+  "train_rows": 400000,
+  "train_available": 2490175,
+  "validation_rows": 786072,
+  "iterations": 104,
+  "training_period": [
+    "2025-01-01",
+    "2025-01-25"
+  ],
+  "validation_period": [
+    "2025-01-25",
+    "2025-02-01"
+  ],
+  "numeric_diagnostics": {
+    "distance_miles": {
+      "rows": 400000,
+      "missing": 0,
+      "quantiles": {
+        "min": 0.009999999776482582,
+        "p01": 0.27000001072883606,
+        "p50": 1.7000000476837158,
+        "p95": 12.100000381469727,
+        "p99": 19.63009916305551,
+        "max": 265.8999938964844
+      },
+      "pearson": 0.9059510099772466,
+      "pearson_p_value": 0.0,
+      "spearman": 0.829424660530921,
+      "spearman_p_value": 0.0
+    },
+    "duration_minutes": {
+      "rows": 400000,
+      "missing": 0,
+      "quantiles": {
+        "min": 0.01666666753590107,
+        "p01": 2.0833332538604736,
+        "p50": 11.683333396911621,
+        "p95": 36.36666488647461,
+        "p99": 58.45000076293945,
+        "max": 1439.86669921875
+      },
+      "pearson": 0.33653015614981635,
+      "pearson_p_value": 0.0,
+      "spearman": 0.8564167997222304,
+      "spearman_p_value": 0.0
+    },
+    "passengers": {
+      "rows": 342892,
+      "missing": 57108,
+      "quantiles": {
+        "min": 0.0,
+        "p01": 1.0,
+        "p50": 1.0,
+        "p95": 3.0,
+        "p99": 5.0,
+        "max": 9.0
+      },
+      "pearson": 0.05288034743813803,
+      "pearson_p_value": 8.143471010958374e-211,
+      "spearman": 0.0535421722333441,
+      "spearman_p_value": 4.4284254714796424e-216
+    },
+    "log_speed_mph": {
+      "rows": 400000,
+      "missing": 0,
+      "quantiles": {
+        "min": 0.009247432462871075,
+        "p01": 1.332550048828125,
+        "p50": 2.372056007385254,
+        "p95": 3.2695243597030634,
+        "p99": 3.598626725673677,
+        "max": 11.121496200561523
+      },
+      "pearson": 0.523536204489558,
+      "pearson_p_value": 0.0,
+      "spearman": 0.33580645521150904,
+      "spearman_p_value": 0.0
+    }
+  },
+  "variants": [
+    {
+      "rmse": 5.116255643824801,
+      "mae": 2.5851557247122074,
+      "bias": -0.16135520879740267,
+      "variant": "reference",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code"
+      ],
+      "train_seconds": 1.195435149998957,
+      "delta_rmse": 0.0
+    },
+    {
+      "rmse": 7.816150439544456,
+      "mae": 3.8172123555208257,
+      "bias": 0.030333772582923465,
+      "variant": "distance_duree",
+      "columns": [
+        "distance_miles",
+        "duration_minutes"
+      ],
+      "train_seconds": 0.6427932139995391,
+      "delta_rmse": 2.699894795719655
+    },
+    {
+      "rmse": 7.575186214864635,
+      "mae": 4.397788376530465,
+      "bias": -0.3788086224803157,
+      "variant": "sans_distance_duree",
+      "columns": [
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code"
+      ],
+      "train_seconds": 1.3080703739979072,
+      "delta_rmse": 2.4589305710398337
+    },
+    {
+      "rmse": 5.526293870701673,
+      "mae": 2.816473502512014,
+      "bias": -0.16298457200287395,
+      "variant": "sans_geographie",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "hour",
+        "weekday",
+        "rate_code"
+      ],
+      "train_seconds": 1.0181948589997774,
+      "delta_rmse": 0.4100382268768721
+    },
+    {
+      "rmse": 5.14797990650691,
+      "mae": 2.71596573684291,
+      "bias": -0.13812483087373337,
+      "variant": "sans_temps",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "rate_code"
+      ],
+      "train_seconds": 1.0970398289973673,
+      "delta_rmse": 0.031724262682108595
+    },
+    {
+      "rmse": 5.118417138552933,
+      "mae": 2.5836561635116713,
+      "bias": -0.1612560576784525,
+      "variant": "sans_passagers",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code"
+      ],
+      "train_seconds": 1.4090944469971873,
+      "delta_rmse": 0.00216149472813143
+    },
+    {
+      "rmse": 5.713081896292075,
+      "mae": 2.7362176073250133,
+      "bias": -0.14452083745745278,
+      "variant": "sans_tarif",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday"
+      ],
+      "train_seconds": 1.2194435349993,
+      "delta_rmse": 0.5968262524672738
+    },
+    {
+      "rmse": 5.002849973527201,
+      "mae": 2.574719825906556,
+      "bias": -0.16556046547350264,
+      "variant": "avec_vitesse",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code",
+        "log_speed_mph"
+      ],
+      "train_seconds": 1.4152246060002653,
+      "delta_rmse": -0.11340567029759985
+    },
+    {
+      "rmse": 5.114703537179922,
+      "mae": 2.5904722166463747,
+      "bias": -0.15307469207911473,
+      "variant": "avec_itineraire",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code",
+        "route_code",
+        "same_zone"
+      ],
+      "train_seconds": 1.9691945529993973,
+      "delta_rmse": -0.0015521066448789256
+    },
+    {
+      "rmse": 5.113381709423674,
+      "mae": 2.5857375175845707,
+      "bias": -0.16235161789489258,
+      "variant": "avec_temps_cyclique",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code",
+        "hour_sin",
+        "hour_cos",
+        "weekend"
+      ],
+      "train_seconds": 1.2592482710024342,
+      "delta_rmse": -0.002873934401127265
+    },
+    {
+      "rmse": 4.9980292022624395,
+      "mae": 2.5817856690434655,
+      "bias": -0.15615190918237393,
+      "variant": "tous_enrichissements",
+      "columns": [
+        "distance_miles",
+        "duration_minutes",
+        "passengers",
+        "pickup_zone",
+        "dropoff_zone",
+        "hour",
+        "weekday",
+        "rate_code",
+        "log_speed_mph",
+        "route_code",
+        "same_zone",
+        "hour_sin",
+        "hour_cos",
+        "weekend"
+      ],
+      "train_seconds": 2.0158333459985442,
+      "delta_rmse": -0.11822644156236173
+    }
+  ],
+  "statistical_sample_rows": 100000,
+  "categorical_diagnostics": {
+    "pickup_zone": {
+      "observed_categories": 234,
+      "rare_categories_under_30": 128,
+      "eta_squared": 0.4532199235220915,
+      "kruskal_wallis": {
+        "statistic": 19650.807935115296,
+        "p_value": 0.0,
+        "groups": 106,
+        "rows": 98638,
+        "holm_p_value": 0.0
+      },
+      "main_categories": [
+        {
+          "category": 161,
+          "count": 5043,
+          "mean": 23.57450327186199,
+          "median": 20.35
+        },
+        {
+          "category": 237,
+          "count": 4823,
+          "mean": 19.583195106780014,
+          "median": 17.25
+        },
+        {
+          "category": 236,
+          "count": 4532,
+          "mean": 19.94980803177405,
+          "median": 17.4
+        },
+        {
+          "category": 132,
+          "count": 3967,
+          "mean": 81.20757499369802,
+          "median": 88.44
+        },
+        {
+          "category": 230,
+          "count": 3719,
+          "mean": 26.453861253025007,
+          "median": 20.58
+        }
+      ]
+    },
+    "dropoff_zone": {
+      "observed_categories": 248,
+      "rare_categories_under_30": 114,
+      "eta_squared": 0.30569987132976145,
+      "kruskal_wallis": {
+        "statistic": 13411.272677852634,
+        "p_value": 0.0,
+        "groups": 134,
+        "rows": 98479,
+        "holm_p_value": 0.0
+      },
+      "main_categories": [
+        {
+          "category": 236,
+          "count": 4594,
+          "mean": 20.80398345668263,
+          "median": 17.71
+        },
+        {
+          "category": 237,
+          "count": 4362,
+          "mean": 19.963310408069695,
+          "median": 17.22
+        },
+        {
+          "category": 161,
+          "count": 3871,
+          "mean": 23.291043657969517,
+          "median": 19.38
+        },
+        {
+          "category": 230,
+          "count": 3223,
+          "mean": 27.56476884889854,
+          "median": 20.53
+        },
+        {
+          "category": 142,
+          "count": 2922,
+          "mean": 22.28362765229295,
+          "median": 18.9
+        }
+      ]
+    },
+    "hour": {
+      "observed_categories": 24,
+      "rare_categories_under_30": 0,
+      "eta_squared": 0.0033249053610011443,
+      "kruskal_wallis": {
+        "statistic": 707.8749947280636,
+        "p_value": 9.730642798900341e-135,
+        "groups": 24,
+        "rows": 100000,
+        "holm_p_value": 1.9461285597800683e-134
+      },
+      "main_categories": [
+        {
+          "category": 17,
+          "count": 7198,
+          "mean": 27.037993887190886,
+          "median": 21.54
+        },
+        {
+          "category": 18,
+          "count": 7164,
+          "mean": 25.6303531546622,
+          "median": 20.7
+        },
+        {
+          "category": 15,
+          "count": 6336,
+          "mean": 27.126338383838384,
+          "median": 19.6
+        },
+        {
+          "category": 16,
+          "count": 6278,
+          "mean": 28.85797865562281,
+          "median": 21.5
+        },
+        {
+          "category": 14,
+          "count": 6026,
+          "mean": 26.52379522071025,
+          "median": 19.38
+        }
+      ]
+    },
+    "weekday": {
+      "observed_categories": 7,
+      "rare_categories_under_30": 0,
+      "eta_squared": 0.0009084435896956132,
+      "kruskal_wallis": {
+        "statistic": 317.5137385233897,
+        "p_value": 1.4410326402780828e-65,
+        "groups": 7,
+        "rows": 100000,
+        "holm_p_value": 1.4410326402780828e-65
+      },
+      "main_categories": [
+        {
+          "category": 3,
+          "count": 18213,
+          "mean": 26.88438642727722,
+          "median": 20.95
+        },
+        {
+          "category": 2,
+          "count": 17233,
+          "mean": 26.12133406835722,
+          "median": 20.3
+        },
+        {
+          "category": 4,
+          "count": 16963,
+          "mean": 26.67822496020751,
+          "median": 20.39
+        },
+        {
+          "category": 1,
+          "count": 13012,
+          "mean": 26.465284352905012,
+          "median": 20.52
+        },
+        {
+          "category": 5,
+          "count": 12842,
+          "mean": 25.056663292322067,
+          "median": 19.38
+        }
+      ]
+    },
+    "rate_code": {
+      "observed_categories": 7,
+      "rare_categories_under_30": 0,
+      "eta_squared": 0.45153279417281816,
+      "kruskal_wallis": {
+        "statistic": 11309.060846050725,
+        "p_value": 0.0,
+        "groups": 7,
+        "rows": 100000,
+        "holm_p_value": 0.0
+      },
+      "main_categories": [
+        {
+          "category": 1,
+          "count": 80930,
+          "mean": 24.19643580872359,
+          "median": 19.8
+        },
+        {
+          "category": 0,
+          "count": 14373,
+          "mean": 20.38083072427468,
+          "median": 18.83
+        },
+        {
+          "category": 2,
+          "count": 2647,
+          "mean": 93.98062334718549,
+          "median": 95.88
+        },
+        {
+          "category": 99,
+          "count": 1205,
+          "mean": 35.71200829875519,
+          "median": 32.0
+        },
+        {
+          "category": 5,
+          "count": 424,
+          "mean": 92.95754716981132,
+          "median": 94.595
+        }
+      ]
+    }
+  },
+  "missing_diagnostics": {
+    "passengers": {
+      "missing_rows": 14373,
+      "known_rows": 85627,
+      "missing_mean": 20.38083072427468,
+      "known_mean": 27.34855442792577,
+      "missing_median": 18.83,
+      "known_median": 20.25,
+      "p_value": 2.1294155557224272e-241,
+      "rank_biserial": -0.172675547079585
+    },
+    "rate_code": {
+      "missing_rows": 14373,
+      "known_rows": 85627,
+      "missing_mean": 20.38083072427468,
+      "known_mean": 27.34855442792577,
+      "missing_median": 18.83,
+      "known_median": 20.25,
+      "p_value": 2.1294155557224272e-241,
+      "rank_biserial": -0.172675547079585
+    }
+  },
+  "mutual_information": {
+    "rows": 50000,
+    "scores": {
+      "distance_miles": 0.9989084439539022,
+      "duration_minutes": 1.0327413231582572,
+      "passengers": 0.1811385193318651,
+      "pickup_zone": 0.3339308857501546,
+      "dropoff_zone": 0.27080259076026625,
+      "hour": 0.2954466513709937,
+      "weekday": 0.035896989394023304,
+      "rate_code": 0.34764504376907657,
+      "log_speed_mph": 0.2231940778566166
+    },
+    "discrete": {
+      "distance_miles": false,
+      "duration_minutes": false,
+      "passengers": true,
+      "pickup_zone": true,
+      "dropoff_zone": true,
+      "hour": true,
+      "weekday": true,
+      "rate_code": true,
+      "log_speed_mph": false
+    }
+  },
+  "distance_duration_pearson": 0.35323842978874403,
+  "permutation": {
+    "rows": 100000,
+    "repeats": 3,
+    "baseline_rmse": 5.247953026303674,
+    "importance": {
+      "distance_miles": {
+        "delta_rmse": 12.440196464378408,
+        "std": 0.06066733528645137
+      },
+      "duration_minutes": {
+        "delta_rmse": 4.602149810385034,
+        "std": 0.016765351819489765
+      },
+      "passengers": {
+        "delta_rmse": 0.15692499647690994,
+        "std": 0.0029879767137343015
+      },
+      "pickup_zone": {
+        "delta_rmse": 0.3729587481563981,
+        "std": 0.006768902615834562
+      },
+      "dropoff_zone": {
+        "delta_rmse": 0.9596565554598243,
+        "std": 0.007664673284301103
+      },
+      "hour": {
+        "delta_rmse": 0.17205216916342506,
+        "std": 0.014104452426312137
+      },
+      "weekday": {
+        "delta_rmse": 0.06096185011544453,
+        "std": 0.005562744693811175
+      },
+      "rate_code": {
+        "delta_rmse": 5.941647105551447,
+        "std": 0.01827138407332508
+      },
+      "groupe_distance_duree": {
+        "delta_rmse": 18.48192028036524,
+        "std": 0.0454704972313633
+      },
+      "groupe_geographie": {
+        "delta_rmse": 1.3653264061525003,
+        "std": 0.03204142988406532
+      },
+      "groupe_temps": {
+        "delta_rmse": 0.19928402098993203,
+        "std": 0.023466426726794425
+      }
+    }
+  },
+  "gain_importance": {
+    "distance_miles": 976541721.7015381,
+    "duration_minutes": 93741370.58886719,
+    "passengers": 4187531.313720703,
+    "pickup_zone": 9393268.847351074,
+    "dropoff_zone": 40078727.38232422,
+    "hour": 4094257.9473876953,
+    "weekday": 1218914.5858154297,
+    "rate_code": 68487232.74346924
+  }
+}

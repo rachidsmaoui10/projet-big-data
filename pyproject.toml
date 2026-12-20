@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "projet-big-data-nyc"
+version = "1.0.0"
+description = "Projet Big Data CY Tech - NYC Yellow Taxi"
+requires-python = ">=3.12,<3.13"
+
+[project.optional-dependencies]
+dashboard = [
+    "streamlit==1.68.0",
+    "pandas==2.3.3",
+    "plotly==7.1.0",
+    "psycopg[binary]==3.3.10",
+]
+
+ml = [
+    "numpy==2.5.5",
+    "pandas==2.3.3",
+    "pyarrow==26.0.1",
+    "boto3==1.45.5",
+    "scipy==1.18.1",
+    "scikit-learn==1.10.0",
+    "lightgbm==4.7.0",
+    "catboost==1.2.10",
+    "joblib==1.6.0",
+    "pytest==9.2.0",
+    "flake8==7.5.0",
+    "pyment==0.3.3",
+    "streamlit==1.68.0",
+]
+
+[tool.setuptools]
+packages = []

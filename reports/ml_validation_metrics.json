@@ -1,0 +1,69 @@
+{
+  "rows": 3375005,
+  "rmse": 5.404310900036857,
+  "mae": 2.852176091863711,
+  "bias": -0.11359443449579644,
+  "by_price": {
+    "0-50 USD": {
+      "rows": 3097570,
+      "rmse": 4.561106508531209,
+      "mae": 2.515565294694215,
+      "bias": 0.03871999517511657
+    },
+    "50-100 USD": {
+      "rows": 241448,
+      "rmse": 8.009115297773487,
+      "mae": 5.735233555757648,
+      "bias": -0.8854911392863171
+    },
+    "plus de 100 USD": {
+      "rows": 35987,
+      "rmse": 22.761002139131065,
+      "mae": 12.48251617150517,
+      "bias": -8.045116715804838
+    }
+  },
+  "model": "lightgbm",
+  "target": "total_amount",
+  "features": [
+    "distance_miles",
+    "duration_minutes",
+    "pickup_zone",
+    "dropoff_zone",
+    "hour",
+    "weekday",
+    "rate_code",
+    "log_speed_mph"
+  ],
+  "feature_set": "vitesse_sans_passagers",
+  "training_period": [
+    "2025-01-01",
+    "2025-02-01"
+  ],
+  "train_available": 3276247,
+  "train_rows": 3276247,
+  "iterations": 104,
+  "training_seconds": 10.89333265499954,
+  "artifact_bytes": 296224,
+  "rmse_below_10": true,
+  "versions": {
+    "scikit-learn": "1.10.0",
+    "lightgbm": "4.7.0",
+    "catboost": "1.2.10",
+    "pyarrow": "26.0.1",
+    "pandas": "2.3.3",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0"
+  },
+  "validation_period": [
+    "2025-02-01",
+    "2025-03-01"
+  ],
+  "validation_seconds": 21.298249573999783,
+  "selection_validation_rmse": 5.008600067982879,
+  "role": "temporal_validation",
+  "source_eligible_rows": 3375036,
+  "excluded_outside_period": 31,
+  "artifact_sha256": "c44651432d0a6b312c8cb5ab50e315c55fb14a194d25e9ec2267bbdadf4d514b",
+  "original_validation_report_sha256": "796deea669a29e2115d34df4a8f7cb3e547aa52c6267930ed3bc8aa0a7e2b874"
+}
