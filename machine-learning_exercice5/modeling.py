@@ -7,7 +7,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from features import CATEGORICAL, NUMERIC, for_catboost
+from features import CATEGORICAL, for_catboost
 
 MODELS = ("ridge", "lightgbm", "catboost")
 SEED = 42
@@ -35,13 +35,15 @@ def fit_model(name, x, y, validation=None, iterations=MAX_ITERATIONS):
     tuple
         Estimateur ajusté et nombre effectif d'itérations, si applicable.
     """
+    categorical = [c for c in CATEGORICAL if c in x.columns]
+    numeric = [c for c in x.columns if c not in categorical]
     if name == "ridge":
         prep = ColumnTransformer([
             ("num", Pipeline([
                 ("impute", SimpleImputer(strategy="constant", fill_value=-1)),
                 ("scale", StandardScaler()),
-            ]), NUMERIC),
-            ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
+            ]), numeric),
+            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical),
         ])
         model = Pipeline([
             ("preprocess", prep),
@@ -59,7 +61,7 @@ def fit_model(name, x, y, validation=None, iterations=MAX_ITERATIONS):
             reg_lambda=1.0, n_jobs=4, random_state=SEED,
             deterministic=True, force_col_wise=True, verbosity=-1,
         )
-        options = {"categorical_feature": CATEGORICAL}
+        options = {"categorical_feature": categorical}
         if validation is not None:
             options.update(
                 eval_set=[validation],
@@ -83,7 +85,7 @@ def fit_model(name, x, y, validation=None, iterations=MAX_ITERATIONS):
             max_ctr_complexity=2, allow_writing_files=False,
             used_ram_limit="3gb", verbose=50,
         )
-        options = {"cat_features": CATEGORICAL}
+        options = {"cat_features": categorical}
         if validation is not None:
             vx, vy = validation
             options.update(

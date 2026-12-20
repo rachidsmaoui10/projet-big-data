@@ -399,5 +399,20 @@
       },
       "days_better": 1
     }
-  ]
+  ],
+  "model": "lightgbm",
+  "legacy_source_sha256": "8496fd4de77acc353fff1f42b5079553d93be09467e9bb0c642e913d78288aa7",
+  "benchmark_sha256": "ad2ad152fd52fc724a54283ba1c2df41549ad54a70893384a92172cdb14dfd66",
+  "selected_variant": "vitesse_sans_passagers",
+  "selection_policy": {
+    "criterion": "fewest_features_within_rmse_tolerance",
+    "max_rmse_delta_usd": 0.01,
+    "minimum_rmse": 5.002849973527201,
+    "selected_rmse": 5.008600067982879,
+    "selected_delta_rmse": 0.005750094455677868,
+    "eligible_variants": [
+      "vitesse_reference",
+      "vitesse_sans_passagers"
+    ]
+  }
 }

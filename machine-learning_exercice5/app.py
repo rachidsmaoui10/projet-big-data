@@ -207,6 +207,15 @@ def main():
         st.code("python -u machine-learning_exercice5/train.py")
         st.stop()
 
+    try:
+        artifact = load_model(
+            str(DEFAULT_MODEL), DEFAULT_MODEL.stat().st_mtime_ns
+        )
+        columns = artifact["features"]
+    except (ValueError, OSError, KeyError) as error:
+        st.error(f"Chargement du modèle impossible : {error}")
+        st.stop()
+
     zone_ids = sorted(labels, key=labels.get)
     left, right = st.columns([1.3, 1], gap="large")
     with left:
@@ -239,6 +248,14 @@ def main():
                 format_func=RATE_LABELS.get,
                 help="Non renseigné uniquement si le tarif est absent.",
             )
+            passengers = None
+            if "passengers" in columns:
+                passengers = st.selectbox(
+                    "Nombre de passagers", [None, *range(10)],
+                    format_func=lambda value: (
+                        "Non renseigné" if value is None else str(value)
+                    ),
+                )
             submitted = st.form_submit_button(
                 "Estimer le prix", type="primary",
                 use_container_width=True,
@@ -250,12 +267,9 @@ def main():
             try:
                 departure = datetime.combine(departure_date, departure_time)
                 duration = int(round(duration_min * 60))
-                artifact = load_model(
-                    str(DEFAULT_MODEL), DEFAULT_MODEL.stat().st_mtime_ns
-                )
                 features = prepare_request(
                     departure.isoformat(sep=" "), distance, duration,
-                    pickup, dropoff, rate,
+                    pickup, dropoff, rate, passengers, columns,
                 )
                 price = estimate(artifact, features)
                 st.session_state["last_estimate"] = {

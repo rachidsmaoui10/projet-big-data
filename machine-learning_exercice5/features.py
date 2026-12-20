@@ -149,5 +149,6 @@ def for_catboost(features):
     """
     result = features.copy()
     for name in CATEGORICAL:
-        result[name] = result[name].astype(str)
+        if name in result:
+            result[name] = result[name].astype(str)
     return result

@@ -6,7 +6,9 @@ import numpy as np
 import pyarrow.dataset as ds
 
 from data_io import period_batches, period_filter
-from final_features import FINAL_RAW_COLUMNS, prepare_final_training
+from final_features import (
+    FINAL_FEATURES, prepare_final_training, raw_columns_for,
+)
 from modeling import predict
 
 
@@ -27,7 +29,8 @@ def sha256_file(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def evaluate_period(dataset, model, name, month, start, end):
+def evaluate_period(dataset, model, name, month, start, end,
+                    columns=FINAL_FEATURES):
     """Évaluer chaque trajet éligible d’une période par blocs.
 
     Parameters
@@ -44,6 +47,8 @@ def evaluate_period(dataset, model, name, month, start, end):
         Borne temporelle incluse.
     end : str
         Borne temporelle exclue.
+    columns : list of str
+        Contrat des variables de l'artefact.
 
     Returns
     -------
@@ -57,9 +62,9 @@ def evaluate_period(dataset, model, name, month, start, end):
         "plus de 100 USD": np.zeros(4),
     }
     for raw in period_batches(
-        dataset, month, start, end, feature_columns=FINAL_RAW_COLUMNS,
+        dataset, month, start, end, feature_columns=raw_columns_for(columns),
     ):
-        x, y = prepare_final_training(raw)
+        x, y = prepare_final_training(raw, columns)
         prediction = predict(model, name, x)
         error = prediction - y
         totals += [len(y), np.sum(error**2),

@@ -12,7 +12,8 @@ from data_io import (
     TRAIN_START, TRAIN_END, FEB_VALIDATION_END, FINAL_TEST_END, open_dataset,
 )
 from evaluation import evaluate_period, sha256_file
-from final_features import FINAL_FEATURES, SELECTION_VARIANT
+from final_features import validate_columns
+from modeling import MODELS
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT = Path(__file__).resolve().parent / "models" / "taxi_price.joblib"
@@ -80,11 +81,11 @@ def load_frozen(path, report, expected_sha256=None):
     if actual != expected:
         raise ValueError("Le modèle a changé : évaluation refusée.")
     artifact = joblib.load(path)
-    if (artifact.get("features") != FINAL_FEATURES
-            or artifact.get("feature_set") != SELECTION_VARIANT
+    columns = validate_columns(artifact.get("features"))
+    if (artifact.get("model_name") not in MODELS
             or artifact.get("model_name") != report.get("model")
-            or report.get("features") != FINAL_FEATURES
-            or report.get("feature_set") != SELECTION_VARIANT
+            or report.get("features") != columns
+            or artifact.get("feature_set") != report.get("feature_set")
             or report.get("target") != "total_amount"
             or "estimator" not in artifact):
         raise ValueError("Contrat du modèle figé incompatible.")
@@ -145,6 +146,7 @@ def main():
     start = time.perf_counter()
     february = evaluate_period(
         dataset, model, name, "2025-02", TRAIN_END, FEB_VALIDATION_END,
+        columns=artifact["features"],
     )
     confirm_validation(reference, february)
     print(f"Février reproduit : RMSE {february['rmse']:.6f}", flush=True)
@@ -159,6 +161,7 @@ def main():
     start = time.perf_counter()
     march = evaluate_period(
         dataset, model, name, "2025-03", FEB_VALIDATION_END, FINAL_TEST_END,
+        columns=artifact["features"],
     )
     if sha256_file(args.model_file) != digest:
         raise ValueError("Empreinte du modèle modifiée pendant le test.")

@@ -13,14 +13,15 @@ from data_io import (
     TRAIN_START, TRAIN_END, FEB_VALIDATION_END, load_period, open_dataset,
 )
 from final_features import (
-    FINAL_FEATURES, FINAL_RAW_COLUMNS, SELECTION_VARIANT,
-    prepare_final_training,
+    prepare_final_training, raw_columns_for,
 )
 from modeling import fit_model
 from evaluation import evaluate_period, sha256_file
+from selection import training_choice
 
 ROOT = Path(__file__).resolve().parents[1]
 SELECTION = ROOT / "reports" / "ml_feature_selection.json"
+BENCHMARK = ROOT / "reports" / "ml_benchmark.json"
 REPORT = ROOT / "reports" / "ml_validation_metrics.json"
 ARTIFACT = Path(__file__).resolve().parent / "models" / "taxi_price.joblib"
 
@@ -28,29 +29,42 @@ ARTIFACT = Path(__file__).resolve().parent / "models" / "taxi_price.joblib"
 def main():
     """Entraîner le modèle retenu, le sauvegarder et mesurer sa RMSE."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["lightgbm"], default="lightgbm")
+    parser.add_argument("--check-selection", action="store_true")
+    parser.add_argument("--replace-existing", action="store_true")
     parser.add_argument("--train-size", type=int, default=None)
     args = parser.parse_args()
     if args.train_size is not None and args.train_size <= 0:
         parser.error("--train-size doit être positif")
 
+    benchmark = json.loads(BENCHMARK.read_text())
     selection = json.loads(SELECTION.read_text())
-    chosen = next(
-        item for item in selection["variants"]
-        if item["variant"] == SELECTION_VARIANT
+    benchmark_digest = sha256_file(BENCHMARK)
+    selection_digest = sha256_file(SELECTION)
+    name, iterations, chosen = training_choice(
+        benchmark, selection, benchmark_digest,
     )
-    if chosen["columns"] != FINAL_FEATURES:
-        raise ValueError("Le jeu de variables ne correspond pas à l'étude.")
-    name = args.model
-    iterations = selection["iterations"]
-    print(f"Modèle final : {name}", flush=True)
+    columns = chosen["columns"]
+    variant = chosen["variant"]
+    print(json.dumps({
+        "model": name, "iterations": iterations,
+        "feature_set": variant, "features": columns,
+        "selection_validation_rmse": chosen["rmse"],
+        "benchmark_sha256": benchmark_digest,
+        "feature_selection_sha256": selection_digest,
+    }, indent=2), flush=True)
+    if args.check_selection:
+        print("Contrôle terminé : aucun entraînement.", flush=True)
+        return
+    if ARTIFACT.exists() and not args.replace_existing:
+        parser.error("Artefact existant : utiliser --replace-existing "
+                     "uniquement pour un nouvel entraînement explicite.")
 
     dataset = open_dataset()
     raw, train_available = load_period(
         dataset, "2025-01", TRAIN_START, TRAIN_END, args.train_size,
-        feature_columns=FINAL_RAW_COLUMNS,
+        feature_columns=raw_columns_for(columns),
     )
-    x, y = prepare_final_training(raw)
+    x, y = prepare_final_training(raw, columns)
     del raw
     print(f"Entraînement final : {len(x):,}/{train_available:,}",
           flush=True)
@@ -58,12 +72,18 @@ def main():
     model, effective = fit_model(name, x, y, iterations=iterations)
     train_seconds = time.perf_counter() - start
     train_rows = len(x)
-    booster = model.booster_
-    if booster.feature_name() != FINAL_FEATURES:
+    if name == "lightgbm":
+        booster = model.booster_
+        trained_columns = booster.feature_name()
+        root = booster.dump_model()["tree_info"][0]["tree_structure"]
+        print(f"Arbres : {booster.num_trees()} | "
+              f"Lignes racine : {root.get('internal_count')}", flush=True)
+    elif name == "catboost":
+        trained_columns = model.feature_names_
+    else:
+        trained_columns = list(model.feature_names_in_)
+    if list(trained_columns) != columns:
         raise ValueError("Contrat de variables du modèle incohérent.")
-    root = booster.dump_model()["tree_info"][0]["tree_structure"]
-    print(f"Arbres : {booster.num_trees()} | "
-          f"Lignes racine : {root.get('internal_count')}", flush=True)
     del x, y
     gc.collect()
 
@@ -71,17 +91,20 @@ def main():
     ARTIFACT.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(
         {"model_name": name, "estimator": model,
-         "features": FINAL_FEATURES, "feature_set": SELECTION_VARIANT},
+         "features": columns, "feature_set": variant},
         ARTIFACT, compress=3,
     )
     print("Évaluation temporelle de février", flush=True)
     start = time.perf_counter()
     result = evaluate_period(
         dataset, model, name, "2025-02", TRAIN_END, FEB_VALIDATION_END,
+        columns=columns,
     )
     result.update(
-        model=name, target="total_amount", features=FINAL_FEATURES,
-        feature_set=SELECTION_VARIANT,
+        model=name, target="total_amount", features=columns,
+        feature_set=variant,
+        benchmark_sha256=benchmark_digest,
+        feature_selection_sha256=selection_digest,
         role="temporal_validation",
         artifact_sha256=sha256_file(ARTIFACT),
         training_period=[TRAIN_START, TRAIN_END],

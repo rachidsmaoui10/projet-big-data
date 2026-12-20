@@ -6,7 +6,9 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
-from final_features import FINAL_FEATURES, prepare_final_features
+from final_features import (
+    FINAL_FEATURES, prepare_final_features, validate_columns,
+)
 from modeling import predict
 
 DEFAULT_MODEL = (
@@ -15,7 +17,8 @@ DEFAULT_MODEL = (
 
 
 def prepare_request(pickup_datetime, distance, duration,
-                    pickup_zone, dropoff_zone, rate_code=None):
+                    pickup_zone, dropoff_zone, rate_code=None,
+                    passenger_count=None, columns=FINAL_FEATURES):
     """Valider les caractéristiques de la demande d'inférence.
 
     Parameters
@@ -32,6 +35,10 @@ def prepare_request(pickup_datetime, distance, duration,
         Identifiant TLC d'arrivée.
     rate_code : int or None, default=None
         Tarif applicable connu, ou absence réelle (ex. Flex Fare).
+    passenger_count : int or None, default=None
+        Nombre de passagers ou absence réelle.
+    columns : list of str
+        Contrat de variables de l'artefact.
 
     Returns
     -------
@@ -45,8 +52,9 @@ def prepare_request(pickup_datetime, distance, duration,
         "PULocationID": pickup_zone,
         "DOLocationID": dropoff_zone,
         "RatecodeID": rate_code,
+        "passenger_count": passenger_count,
     }])
-    return prepare_final_features(raw)
+    return prepare_final_features(raw, columns)
 
 
 def estimate(artifact, features):
@@ -64,8 +72,8 @@ def estimate(artifact, features):
     float
         Prix estimé en dollars.
     """
-    if (artifact["features"] != FINAL_FEATURES
-            or list(features.columns) != FINAL_FEATURES):
+    columns = validate_columns(artifact["features"])
+    if list(features.columns) != columns:
         raise ValueError("Contrat de variables incompatible avec le modèle.")
     return float(predict(
         artifact["estimator"], artifact["model_name"], features
@@ -81,15 +89,16 @@ def main():
     parser.add_argument("--pickup-zone", type=int, required=True)
     parser.add_argument("--dropoff-zone", type=int, required=True)
     parser.add_argument("--rate-code", type=int)
+    parser.add_argument("--passenger-count", type=int)
     parser.add_argument("--model-file", type=Path, default=DEFAULT_MODEL)
     args = parser.parse_args()
     try:
+        artifact = joblib.load(args.model_file)
         features = prepare_request(
             args.pickup_datetime, args.distance, args.duration,
             args.pickup_zone, args.dropoff_zone,
-            args.rate_code,
+            args.rate_code, args.passenger_count, artifact["features"],
         )
-        artifact = joblib.load(args.model_file)
         value = estimate(artifact, features)
     except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))

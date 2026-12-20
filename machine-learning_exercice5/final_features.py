@@ -10,40 +10,85 @@ FINAL_RAW_COLUMNS = tuple(c for c in RAW_COLUMNS if c != "passenger_count")
 FINAL_FEATURES = [c for c in FEATURES if c != "passengers"] + [
     "log_speed_mph"
 ]
-SELECTION_VARIANT = "vitesse_sans_passagers"
+ALLOWED_FEATURES = FEATURES + ["log_speed_mph"]
 
 
-def prepare_final_features(raw):
-    """Construire les huit variables du modèle sélectionné.
+def validate_columns(columns):
+    """Vérifier les variables prises en charge par le contrat.
+
+    Parameters
+    ----------
+    columns : list of str
+        Variables sélectionnées dans leur ordre d'entraînement.
+
+    Returns
+    -------
+    list of str
+        Contrat validé, sans doublons.
+    """
+    if (not isinstance(columns, list) or not columns
+            or len(columns) != len(set(columns))
+            or columns != [c for c in ALLOWED_FEATURES if c in columns]
+            or not {"distance_miles", "duration_minutes", "pickup_zone",
+                    "dropoff_zone"}.issubset(columns)):
+        raise ValueError("Contrat de variables non pris en charge.")
+    return columns
+
+
+def raw_columns_for(columns):
+    """Déterminer les colonnes brutes nécessaires à la préparation.
+
+    Parameters
+    ----------
+    columns : list of str
+        Variables sélectionnées.
+
+    Returns
+    -------
+    tuple
+        Colonnes brutes requises.
+    """
+    validate_columns(columns)
+    return tuple(c for c in RAW_COLUMNS
+                 if c != "passenger_count" or "passengers" in columns)
+
+
+def prepare_final_features(raw, columns=FINAL_FEATURES):
+    """Construire les variables du modèle sélectionné.
 
     Parameters
     ----------
     raw : pandas.DataFrame
         Caractéristiques du trajet : date locale, zones, distance, durée
         et tarif applicable ou absence réellement non renseignée.
+    columns : list of str
+        Contrat choisi par la sélection.
 
     Returns
     -------
     pandas.DataFrame
-        Caractéristiques validées, sans le nombre de passagers.
+        Caractéristiques validées, dans leur ordre contractuel.
     """
-    missing = set(FINAL_RAW_COLUMNS) - set(raw.columns)
+    missing = set(raw_columns_for(columns)) - set(raw.columns)
     if missing:
         raise ValueError(f"Colonnes manquantes : {sorted(missing)}")
-    # Réutiliser la validation commune sans exploiter les passagers.
-    x = prepare_features(raw.assign(passenger_count=None))
+    if "passengers" not in columns:
+        raw = raw.assign(passenger_count=None)
+    x = prepare_features(raw)
     speed = x["distance_miles"] * 60 / x["duration_minutes"]
     x["log_speed_mph"] = np.log1p(speed).astype("float32")
-    return x[FINAL_FEATURES]
+    return x[columns]
 
 
-def prepare_final_training(raw):
+def prepare_final_training(raw, columns=FINAL_FEATURES):
     """Valider les caractéristiques finales et la cible d'entraînement.
 
     Parameters
     ----------
     raw : pandas.DataFrame
         Trajets éligibles et montant total facturé.
+    columns : list of str
+        Contrat choisi par la sélection.
 
     Returns
     -------
@@ -52,6 +97,6 @@ def prepare_final_training(raw):
     """
     if TARGET not in raw:
         raise ValueError(f"Cible manquante : {TARGET}")
-    x = prepare_final_features(raw)
+    x = prepare_final_features(raw, columns)
     y = number_series(raw[TARGET], 0.000001, 1000)
     return x, y.to_numpy(dtype="float64")
