@@ -1,0 +1,55 @@
+{
+  "seed": 42,
+  "features": [
+    "distance_miles",
+    "duration_minutes",
+    "passengers",
+    "pickup_zone",
+    "dropoff_zone",
+    "hour",
+    "weekday",
+    "rate_code"
+  ],
+  "target": "total_amount",
+  "training_period": [
+    "2025-01-01",
+    "2025-01-25"
+  ],
+  "validation_period": [
+    "2025-01-25",
+    "2025-02-01"
+  ],
+  "train_available": 2490175,
+  "train_sample": 400000,
+  "validation_rows": 786072,
+  "models": [
+    {
+      "rmse": 6.637488771412885,
+      "mae": 3.8449303878565995,
+      "bias": -0.39682549466884626,
+      "model": "ridge",
+      "iterations": null,
+      "train_seconds": 1.6472585499977868,
+      "validation_predict_seconds": 0.3637600050024048
+    },
+    {
+      "rmse": 5.116255643824801,
+      "mae": 2.5851557247122074,
+      "bias": -0.16135520879740267,
+      "model": "lightgbm",
+      "iterations": 104,
+      "train_seconds": 3.3760317039996153,
+      "validation_predict_seconds": 1.6864073899996583
+    },
+    {
+      "rmse": 5.117975789129341,
+      "mae": 2.600918068686363,
+      "bias": -0.16250901754126781,
+      "model": "catboost",
+      "iterations": 350,
+      "train_seconds": 79.61599199099874,
+      "validation_predict_seconds": 2.0587101389974123
+    }
+  ],
+  "best_model": "lightgbm"
+}

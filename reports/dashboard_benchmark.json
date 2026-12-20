@@ -1,0 +1,68 @@
+{
+  "global": {
+    "reference_seconds": 39.19589684300445,
+    "aggregate_seconds": [
+      0.7130385000054957,
+      0.7177304760043626,
+      0.6967224440013524
+    ],
+    "median_seconds": 0.7130385000054957,
+    "worst_seconds": 0.7177304760043626,
+    "trips": 7045249,
+    "amount_cents": 17736717754,
+    "parity": true
+  },
+  "janvier": {
+    "reference_seconds": 42.58162649100268,
+    "aggregate_seconds": [
+      0.8618044729955727,
+      0.7981481189999613,
+      0.7988250859998516
+    ],
+    "median_seconds": 0.7988250859998516,
+    "worst_seconds": 0.8618044729955727,
+    "trips": 3473035,
+    "amount_cents": 8808790267,
+    "parity": true
+  },
+  "combine": {
+    "reference_seconds": 35.45899917800125,
+    "aggregate_seconds": [
+      0.09031771599984495,
+      0.07221180600026855,
+      0.07763542400061851
+    ],
+    "median_seconds": 0.07763542400061851,
+    "worst_seconds": 0.09031771599984495,
+    "trips": 1473448,
+    "amount_cents": 3530082457,
+    "parity": true
+  },
+  "flex_fare": {
+    "reference_seconds": 6.141291643005388,
+    "aggregate_seconds": [
+      0.05735730600281386,
+      0.045445940995705314,
+      0.04462234400125453
+    ],
+    "median_seconds": 0.045445940995705314,
+    "worst_seconds": 0.05735730600281386,
+    "trips": 40129,
+    "amount_cents": 84684122,
+    "parity": true
+  },
+  "vide": {
+    "reference_seconds": 16.700843198996154,
+    "aggregate_seconds": [
+      0.2889539309981046,
+      0.2755082300063805,
+      0.27387377800187096
+    ],
+    "median_seconds": 0.2755082300063805,
+    "worst_seconds": 0.2889539309981046,
+    "trips": 0,
+    "amount_cents": 0,
+    "parity": true
+  },
+  "all_runs_below_2s": true
+}
