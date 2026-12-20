@@ -55,8 +55,8 @@ Registre `s3://nyc-taxi/models/taxi_price/v1/` : publication, vérification des 
 
 ## Validation après correction du changement d'heure
 
-Le 20 décembre 2026, la revue indépendante a révélé le risque de durée
-incohérente au passage à l'heure d'été de New York. Le commit de correction
+Le 20 décembre 2026, une anomalie de calcul des durées civiles au
+passage à l'heure d'été de New York a été identifiée. Le commit de correction
 `1be9674` impose UTC comme convention Spark de calcul civil et vérifie
 la borne inférieure des durées ; il ne convertit pas les dates TLC en
 heures UTC. La durée physique réelle demeure ambiguë en l'absence de
@@ -121,4 +121,4 @@ la provenance.
 
 ## Limites de cette preuve
 
-Reconstruction réussie du pipeline principal et validation visuelle des deux interfaces sur le même matériel. Airflow (quatre tâches réelles réussies), migrations et tests d'intégration supplémentaires ont été validés sur le projet original, sans être répétés dans ce clone. Le benchmark BI de référence porte sur deux mois et dépend de la distribution des données ; les tests de correction couvrent le calcul civil, pas la reconstitution de durées physiques aux transitions. La CI GitHub distante, une reconstruction sur un autre matériel, une restauration PostgreSQL complète, les tests de charge et l'exécution distribuée multi-nœuds ne sont pas validés par cet essai.
+Reconstruction réussie du pipeline principal et validation visuelle des deux interfaces sur le même matériel. Airflow (quatre tâches réelles réussies), migrations et tests d'intégration supplémentaires ont été validés sur le projet original, sans être répétés dans ce clone. Le benchmark BI de référence porte sur deux mois et dépend de la distribution des données ; les tests de correction couvrent le calcul civil, pas la reconstitution de durées physiques aux transitions. Une reconstruction sur un autre matériel, une restauration PostgreSQL complète, les tests de charge et l'exécution distribuée multi-nœuds ne sont pas validés par cet essai. La CI GitHub a été vérifiée séparément : [quatre jobs réussis sur `main`](https://github.com/rachidsmaoui10/projet-big-data/actions/runs/50648548256) après la fusion (commit `09500ec`). Le clonage depuis le dépôt public dans un dossier vide a également réussi, sans authentification ni fichier `.env`.

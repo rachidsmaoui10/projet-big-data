@@ -1,8 +1,8 @@
-# Contrôle de conformité — revue d'ingénierie
+# Contrôle de conformité et validation technique
 
-Projet NYC Yellow Taxi — Rachid SMAOUI. État de la revue au 20 décembre 2026,
+Projet NYC Yellow Taxi — Rachid SMAOUI. État de validation au 20 décembre 2026,
 après reproduction du pipeline principal sur clone neuf et correction du changement
-d'heure ; CI distante à confirmer. Le rapport demandé
+d'heure ; CI distante validée sur `main`. Le rapport demandé
 par le sujet est dans [rapport.md](rapport.md) et
 [rapport-projet-big-data.pdf](rapport-projet-big-data.pdf).
 
@@ -15,10 +15,10 @@ par le sujet est dans [rapport.md](rapport.md) et
 | 3 — OLAP SQL | Flocon, neuf dimensions, PK/FK/CHECK, creation.sql, insertion.sql, justification dans le rapport. |
 | 4 — Visualisation | Streamlit connecté à PostgreSQL et quatre captures dans le rapport. |
 | 5 — ML | Lecture RustFS, scripts Python, cible total_amount, RMSE mars 5,8067 USD < 10, NumPyDoc/Pyment, Flake8, tests d'entrées et interface. |
-| 6 — Bonus | DAG Airflow mensuel testé réellement, CI définie. |
-| Rendu | README de démarrage, rapport Markdown et PDF, lien GitHub à transmettre après publication, PDF à envoyer par mail. |
+| 6 — Bonus | DAG Airflow mensuel testé réellement, CI validée. |
+| Rendu | README de démarrage, rapport Markdown et PDF, dépôt GitHub public, PDF à envoyer par mail. |
 
-## Liste de la revue et preuves de validation
+## Contrôles techniques et preuves de validation
 
 | ID | Correction et validation locale |
 |---|---|
@@ -44,7 +44,7 @@ par le sujet est dans [rapport.md](rapport.md) et
 | 5.3 | Registre RustFS v1 : publication, vérification, restauration et inférence réelles ; republication identique. v2 publiée et vérifiée : même modèle, nouvelle preuve d'évaluation. |
 | 5.4 | Baseline historique non régénéré retiré du rendu courant. |
 | 5.5 | Périmètre post-trajet explicite ; cible et exclusion des pourboires cash documentées. |
-| 6.1 | DAG mensuel Airflow, 11 tests et 4 tâches réelles réussies ; CI configurée, exécution GitHub en attente. |
+| 6.1 | DAG mensuel Airflow, 11 tests et 4 tâches réelles réussies ; CI validée sur `main` (4/4 jobs). |
 | R.1 | Mini-rapport (Markdown + PDF), architecture et flocon justifiés, quatre captures réelles intégrées. |
 | R.2 | Guide racine ; reproduction du pipeline principal sur clone neuf et volumes isolés : réussie (voir reproductibilite.md). |
 
@@ -79,7 +79,7 @@ par le sujet est dans [rapport.md](rapport.md) et
 - Registre v1 publié, vérifié et restauré ; inférence 25,83 USD. Les deux interfaces affichent les résultats attendus.
 - Voir [reproductibilite.md](reproductibilite.md) pour le détail et le périmètre.
 
-## Revue indépendante et correction du changement d'heure
+## Validation du traitement des dates civiles
 
 Le commit `1be9674` fixe la convention Spark à UTC pour les dates civiles
 TLC sans fuseau et contrôle explicitement les durées négatives. Trois
@@ -99,10 +99,10 @@ UTC est une convention de calcul, pas une conversion des heures TLC.
   artefact SHA-256 et les nouveaux rapports. Détail dans
   [reproductibilite.md](reproductibilite.md#validation-après-correction-du-changement-dheure).
 
-## Écarts assumés et limites
+## Choix techniques et limites
 
-- SHA-256 remplace le xxhash64 proposé dans la revue : empreinte métier
-  plus longue, non unique, doublons préservés.
+- SHA-256 a été retenu pour la réconciliation des données : empreinte
+  métier stable de 256 bits, non unique, doublons préservés.
 - Tests PostgreSQL réels sur base temporaire Docker plutôt que Testcontainers ;
   exploration Scala isolée plutôt que notebook non nécessaire.
 - Agrégats district et ventilations spécialisées plutôt que grain fin unique ;
@@ -128,7 +128,8 @@ UTC est une convention de calcul, pas une conversion des heures TLC.
   du matériel ; les mesures de référence ne sont pas un SLA.
 - Reproduction sur le même poste, pas sur une autre machine ; DAG Airflow
   et tests d’intégration supplémentaires exécutés sur le projet original.
-  CI distante, publication GitHub et envoi au professeur restent à confirmer.
-- Audit local de l’historique avant publication : 427 objets examinés, trois
+  Dépôt public et [CI distante validée](https://github.com/rachidsmaoui10/projet-big-data/actions/runs/50648548256) sur le commit
+  `09500ec` (4/4 jobs).
+- Audit local de l’historique avant publication : 470 objets examinés, trois
   valeurs de configuration recherchées, zéro correspondance. Ce contrôle
   ciblé ne remplace pas un scanner exhaustif de secrets.
