@@ -1,5 +1,5 @@
 # NYC Yellow Taxi
-## Projet de Data Engineering pour l'intelligence artificielle
+## Projet de Big Data
 
 **Rachid SMAOUI — CY Tech / CY Cergy Paris Université**
 
@@ -100,10 +100,9 @@ Le total des motifs n'est donc pas nécessairement le total des rejets.
 Le taux de rejet de janvier–février est de 0,107 %.
 
 **Dates civiles TLC et changement d'heure.** Les timestamps TLC sont
-sans fuseau. La revue indépendante a identifié une interaction entre
-`TimestampNTZ`, `timestampdiff` et le fuseau de session
-`America/New_York`, susceptible de produire des durées incohérentes
-lors du passage à l'heure d'été. Le commit `1be9674` impose UTC comme
+sans fuseau. Une interaction entre `TimestampNTZ`, `timestampdiff`
+et le fuseau de session `America/New_York` peut produire des durées
+incohérentes lors du passage à l'heure d'été. Le commit `1be9674` impose UTC comme
 convention de calcul interne, sans modifier les heures civiles
 enregistrées, et vérifie la borne inférieure de la durée. Les tests de
 régression couvrent mars, novembre et la publication PostgreSQL du cas de
@@ -356,11 +355,12 @@ Le test réel du DAG sur janvier a réussi les quatre tâches en 337,36 s
 Airflow supervise l'état des tâches ; `dw.etl_run` fournit les métriques
 d'ingestion. 11 tests d'orchestration ont réussi sur le poste.
 
-Tests ML : 54 réussis, Flake8 sans erreur ; documentation NumPyDoc
-contrôlée avec Pyment sur la première version et enrichie lors de la
-revue. Le workflow GitHub Actions déclenche tests Scala, assembly,
-pytest, flake8 et tests isolés à chaque push ou pull request. Son résultat
-sur runner GitHub reste à confirmer après publication.
+Tests ML : 54 réussis, Flake8 sans erreur. La documentation technique
+respecte le format NumPyDoc ; elle a été contrôlée avec Pyment sur la
+première version, puis complétée. Le workflow GitHub Actions déclenche tests Scala, assembly,
+pytest, flake8 et tests isolés à chaque push ou pull request. Les quatre
+jobs ont réussi sur `main` après fusion (commit `09500ec`,
+[exécution GitHub Actions](https://github.com/rachidsmaoui10/projet-big-data/actions/runs/50648548256)).
 
 ## 8. Reproductibilité et limites
 
@@ -378,8 +378,8 @@ Le détail des preuves est dans [reproductibilite.md](reproductibilite.md).
 Cette reproduction ne constitue pas un nouveau test ML inédit ni un test
 sur un matériel différent.
 
-Après la revue indépendante, le code corrigé (`1be9674`) a été appliqué
-au clone et le JAR recompilé. L'ETL complet de mars a réussi en
+Après correction du traitement des dates civiles (`1be9674`), le
+pipeline a été revalidé dans le clone isolé avec le JAR recompilé. L'ETL complet de mars a réussi en
 13 min 02,350 s (COPY du transit : 51,969 s ; publication SQL :
 578,635 s, dont agrégats : 69,145 s). Les effectifs et montants SQL de
 janvier et février sont restés identiques.
@@ -411,7 +411,7 @@ reproduit les résultats (RMSE mars 5,806682253405992 USD).
   restauration testée, catalogue et validation sur cluster.
 - Le pipeline principal est reconstruit sur le même poste ; Airflow et
   les tests d’intégration supplémentaires ont été exécutés sur le projet
-  original. Le résultat de la CI distante reste à confirmer.
+  original. La CI distante a également été validée sur `main`.
 
 **Sources et preuves :** [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page),
 [dictionnaire TLC Yellow Taxi](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf),

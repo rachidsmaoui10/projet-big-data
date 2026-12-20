@@ -1,6 +1,6 @@
 # NYC Yellow Taxi — Data Engineering et Machine Learning
 
-Projet CY Tech, Data Engineering pour l'intelligence artificielle.
+Projet de Big Data — CY Tech.
 **Auteur : Rachid SMAOUI.**
 
 [Mini-rapport PDF](docs/rapport-projet-big-data.pdf) ·
@@ -363,14 +363,15 @@ NYC_WAREHOUSE_STAGE_WRITER=copy bash scripts/test_warehouse_integration.sh
 NYC_WAREHOUSE_STAGE_WRITER=jdbc bash scripts/test_warehouse_integration.sh
 ```
 
-La CI est définie pour push et pull request ; vérifier son résultat
-dans GitHub Actions après publication. Les exécutions documentées sont
-locales. Le pipeline principal du guide a été vérifié sur un clone neuf
-et des volumes distincts ; les tests d’intégration supplémentaires et
+La CI est définie pour push et pull request. Les quatre jobs ont réussi
+sur la branche `main` après fusion (commit `09500ec`,
+[exécution GitHub Actions](https://github.com/rachidsmaoui10/projet-big-data/actions/runs/50648548256)). Les mesures
+de performance et les traitements sur les données TLC sont locaux.
+Le pipeline principal du guide a été vérifié sur un clone neuf et des
+volumes distincts ; les tests d’intégration supplémentaires et
 le DAG Airflow ont été exécutés sur le projet original, et non répétés
 dans ce clone initial. Après correction, le clone a aussi chargé le mois
-de mars complet et vérifié la parité des trois mois. La CI distante reste
-à confirmer.
+de mars complet et vérifié la parité des trois mois.
 
 ## Arrêt et sources
 
