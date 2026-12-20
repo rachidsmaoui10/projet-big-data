@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from data_io import (
-    TRAIN_START, VALIDATION_START, TEST_START, load_period, open_dataset,
+    TRAIN_START, VALIDATION_START, TRAIN_END, load_period, open_dataset,
 )
 from feature_study import enrich, fit_variant, SPEED
 from features import FEATURES, prepare_training
@@ -35,7 +35,7 @@ def main():
     x, y = prepare_training(raw)
     del raw
     raw, val_available = load_period(
-        dataset, "2025-01", VALIDATION_START, TEST_START
+        dataset, "2025-01", VALIDATION_START, TRAIN_END
     )
     dates = pd.to_datetime(raw["tpep_pickup_datetime"]).dt.date.to_numpy()
     vx, vy = prepare_training(raw)
@@ -49,7 +49,7 @@ def main():
         "validation_rows": val_available,
         "iterations": iterations,
         "training_period": [TRAIN_START, VALIDATION_START],
-        "validation_period": [VALIDATION_START, TEST_START],
+        "validation_period": [VALIDATION_START, TRAIN_END],
         "variants": [],
     }
     groups_to_remove = {

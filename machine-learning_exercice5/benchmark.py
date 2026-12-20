@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 
 from data_io import (
-    TRAIN_START, VALIDATION_START, TEST_START, load_period, open_dataset,
+    TRAIN_START, VALIDATION_START, TRAIN_END, load_period, open_dataset,
 )
 from features import FEATURES, prepare_training
 from modeling import MODELS, fit_model, metrics, predict
@@ -33,7 +33,7 @@ def main():
     del raw
     print("Validation du 25 au 31 janvier (exhaustive)", flush=True)
     raw, val_count = load_period(
-        dataset, "2025-01", VALIDATION_START, TEST_START
+        dataset, "2025-01", VALIDATION_START, TRAIN_END
     )
     vx, vy = prepare_training(raw)
     del raw
@@ -44,7 +44,7 @@ def main():
     result = {
         "seed": 42, "features": FEATURES, "target": "total_amount",
         "training_period": [TRAIN_START, VALIDATION_START],
-        "validation_period": [VALIDATION_START, TEST_START],
+        "validation_period": [VALIDATION_START, TRAIN_END],
         "train_available": train_count, "train_sample": len(x),
         "validation_rows": val_count, "models": [],
     }

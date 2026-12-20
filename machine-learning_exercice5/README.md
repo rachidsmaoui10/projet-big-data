@@ -16,9 +16,13 @@ Le montant TLC ne comprend pas les pourboires en espèces.
   Les autres enrichissements ont été écartés pour leur faible gain marginal.
 - Entraînement final : tous les trajets éligibles de janvier dans les bornes
   du mois réel ; 104 arbres choisis lors du benchmark, hyperparamètres fixes.
-- Évaluation exhaustive de février par blocs. Le premier modèle avait déjà été
-  évalué sur février ; la sélection de variables repose exclusivement sur
-  janvier. La nouvelle évaluation réutilise donc ce jeu de test.
+- Février : validation temporelle exhaustive, déjà consultée lors des
+  anciennes expérimentations ; elle n'est plus un test indépendant.
+- Mars : test temporel final, borné au mois réel et exhaustif sur les trajets
+  éligibles. Le modèle est figé avant son premier examen. Le script de test
+  vérifie l'empreinte, reproduit les résultats de février, puis évalue mars
+  sans entraînement ni sélection. Les réexécutions reproduisent ce test ;
+  elles ne constituent pas de nouveaux tests indépendants.
 
 ## Périmètre d'inférence et limites
 
@@ -45,6 +49,8 @@ python -u machine-learning_exercice5/benchmark.py
 python -u machine-learning_exercice5/feature_study.py
 python -u machine-learning_exercice5/feature_selection.py
 python -u machine-learning_exercice5/train.py
+# Mars doit être disponible dans RustFS après collecte et Spark clean.
+python -u machine-learning_exercice5/evaluate_final.py
 python machine-learning_exercice5/inference.py \
   --pickup-datetime '2025-02-15 18:30:00' --distance 3.2 \
   --duration 900 --pickup-zone 161 --dropoff-zone 237 --rate-code 1
@@ -53,3 +59,8 @@ python machine-learning_exercice5/inference.py \
 Le modèle local `models/taxi_price.joblib` est reproductible et non versionné.
 Ne charger que les artefacts joblib créés localement et de confiance.
 Les fichiers JSON de `reports/` conservent les comparaisons et performances.
+
+`ml_validation_metrics.json` contient les résultats de février ;
+`ml_final_metrics.json` contient ceux de mars, leur ventilation par prix,
+les bornes temporelles et la SHA-256 de l'artefact testé. L'option
+`--expected-sha256` permet d'imposer une empreinte préalablement conservée.

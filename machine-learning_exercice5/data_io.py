@@ -14,8 +14,9 @@ from features import RAW_COLUMNS, TARGET
 SEED = 42
 TRAIN_START = "2025-01-01"
 VALIDATION_START = "2025-01-25"
-TEST_START = "2025-02-01"
-TEST_END = "2025-03-01"
+TRAIN_END = "2025-02-01"
+FEB_VALIDATION_END = "2025-03-01"
+FINAL_TEST_END = "2025-04-01"
 
 
 def open_dataset():
@@ -108,13 +109,20 @@ def load_period(dataset, month, start, end, limit=None,
     return table.to_pandas(), count
 
 
-def test_batches(dataset, batch_size=100_000, feature_columns=RAW_COLUMNS):
-    """Parcourir exhaustivement le test de février par blocs.
+def period_batches(dataset, month, start, end, batch_size=100_000,
+                   feature_columns=RAW_COLUMNS):
+    """Parcourir exhaustivement une période par blocs.
 
     Parameters
     ----------
     dataset : pyarrow.dataset.Dataset
         Données RustFS.
+    month : str
+        Mois de la partition.
+    start : str
+        Date de départ incluse.
+    end : str
+        Date de départ exclue.
     batch_size : int, default=100000
         Nombre maximal de lignes par bloc.
     feature_columns : tuple of str, default=RAW_COLUMNS
@@ -123,10 +131,10 @@ def test_batches(dataset, batch_size=100_000, feature_columns=RAW_COLUMNS):
     Yields
     ------
     pandas.DataFrame
-        Bloc de février, sans échantillonnage du test.
+        Bloc de la période, sans échantillonnage.
     """
     scanner = dataset.scanner(
-        filter=period_filter("2025-02", TEST_START, TEST_END),
+        filter=period_filter(month, start, end),
         columns=[*feature_columns, TARGET],
         batch_size=batch_size,
     )

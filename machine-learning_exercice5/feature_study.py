@@ -12,7 +12,7 @@ from scipy import stats
 from sklearn.feature_selection import mutual_info_regression
 
 from data_io import (
-    TRAIN_START, VALIDATION_START, TEST_START, load_period, open_dataset,
+    TRAIN_START, VALIDATION_START, TRAIN_END, load_period, open_dataset,
 )
 from features import CATEGORICAL, FEATURES, NUMERIC, prepare_training
 from modeling import metrics, predict
@@ -341,7 +341,7 @@ def main():
     x, y = prepare_training(raw)
     del raw
     raw, val_available = load_period(
-        dataset, "2025-01", VALIDATION_START, TEST_START
+        dataset, "2025-01", VALIDATION_START, TRAIN_END
     )
     vx, vy = prepare_training(raw)
     del raw
@@ -355,7 +355,7 @@ def main():
         "train_rows": len(x), "train_available": train_available,
         "validation_rows": val_available, "iterations": iterations,
         "training_period": [TRAIN_START, VALIDATION_START],
-        "validation_period": [VALIDATION_START, TEST_START],
+        "validation_period": [VALIDATION_START, TRAIN_END],
         "numeric_diagnostics": numeric_diagnostics(x, y),
         "variants": [],
     }

@@ -1,4 +1,4 @@
-"""Refaire l'entraînement du modèle choisi et évaluer le test final."""
+"""Entraîner en janvier et mesurer la validation temporelle de février."""
 
 import argparse
 import gc
@@ -8,80 +8,21 @@ from pathlib import Path
 import time
 
 import joblib
-import numpy as np
 
 from data_io import (
-    TRAIN_START, TEST_START, TEST_END, load_period, open_dataset,
-    test_batches,
+    TRAIN_START, TRAIN_END, FEB_VALIDATION_END, load_period, open_dataset,
 )
 from final_features import (
     FINAL_FEATURES, FINAL_RAW_COLUMNS, SELECTION_VARIANT,
     prepare_final_training,
 )
-from modeling import fit_model, predict
+from modeling import fit_model
+from evaluation import evaluate_period, sha256_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SELECTION = ROOT / "reports" / "ml_feature_selection.json"
-REPORT = ROOT / "reports" / "ml_final_metrics.json"
+REPORT = ROOT / "reports" / "ml_validation_metrics.json"
 ARTIFACT = Path(__file__).resolve().parent / "models" / "taxi_price.joblib"
-
-
-def evaluate_test(dataset, model, name):
-    """Évaluer chaque trajet éligible de février par blocs.
-
-    Parameters
-    ----------
-    dataset : pyarrow.dataset.Dataset
-        Source RustFS.
-    model : object
-        Estimateur ajusté uniquement sur janvier.
-    name : str
-        Type de l'estimateur.
-
-    Returns
-    -------
-    dict
-        Métriques globales et ventilées selon le prix réel.
-    """
-    totals = np.zeros(4, dtype="float64")
-    bands = {
-        "0-50 USD": np.zeros(4),
-        "50-100 USD": np.zeros(4),
-        "plus de 100 USD": np.zeros(4),
-    }
-    for raw in test_batches(dataset, feature_columns=FINAL_RAW_COLUMNS):
-        x, y = prepare_final_training(raw)
-        prediction = predict(model, name, x)
-        error = prediction - y
-        totals += [len(y), np.sum(error**2),
-                   np.sum(np.abs(error)), np.sum(error)]
-        masks = (y <= 50, (y > 50) & (y <= 100), y > 100)
-        for key, mask in zip(bands, masks):
-            e = error[mask]
-            bands[key] += [len(e), np.sum(e**2),
-                           np.sum(np.abs(e)), np.sum(e)]
-        if int(totals[0]) % 500_000 < len(y):
-            print(f"Test : {int(totals[0]):,} trajets traités", flush=True)
-
-    def summarize(values):
-        """Normaliser les sommes d'erreur d'un groupe de trajets."""
-        count, square, absolute, bias = values
-        if not count:
-            return {"rows": 0}
-        return {
-            "rows": int(count),
-            "rmse": float(np.sqrt(square / count)),
-            "mae": float(absolute / count),
-            "bias": float(bias / count),
-        }
-
-    if not totals[0]:
-        raise ValueError("Aucune donnée de test.")
-    result = summarize(totals)
-    result["by_price"] = {
-        key: summarize(values) for key, values in bands.items()
-    }
-    return result
 
 
 def main():
@@ -106,7 +47,7 @@ def main():
 
     dataset = open_dataset()
     raw, train_available = load_period(
-        dataset, "2025-01", TRAIN_START, TEST_START, args.train_size,
+        dataset, "2025-01", TRAIN_START, TRAIN_END, args.train_size,
         feature_columns=FINAL_RAW_COLUMNS,
     )
     x, y = prepare_final_training(raw)
@@ -126,7 +67,7 @@ def main():
     del x, y
     gc.collect()
 
-    # Sauvegarder l'estimateur avant d'ouvrir les cibles du test.
+    # Sauvegarder l'estimateur avant la validation temporelle.
     ARTIFACT.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(
         {"model_name": name, "estimator": model,
@@ -135,18 +76,20 @@ def main():
     )
     print("Évaluation temporelle de février", flush=True)
     start = time.perf_counter()
-    result = evaluate_test(dataset, model, name)
+    result = evaluate_period(
+        dataset, model, name, "2025-02", TRAIN_END, FEB_VALIDATION_END,
+    )
     result.update(
         model=name, target="total_amount", features=FINAL_FEATURES,
         feature_set=SELECTION_VARIANT,
-        test_note="Février déjà évalué par le modèle initial ; le choix "
-                  "des variables est fondé exclusivement sur janvier.",
-        training_period=[TRAIN_START, TEST_START],
-        testing_period=[TEST_START, TEST_END],
+        role="temporal_validation",
+        artifact_sha256=sha256_file(ARTIFACT),
+        training_period=[TRAIN_START, TRAIN_END],
+        validation_period=[TRAIN_END, FEB_VALIDATION_END],
         train_available=train_available, train_rows=train_rows,
-        validation_rmse=chosen["rmse"], iterations=effective,
+        selection_validation_rmse=chosen["rmse"], iterations=effective,
         training_seconds=train_seconds,
-        testing_seconds=time.perf_counter() - start,
+        validation_seconds=time.perf_counter() - start,
         artifact_bytes=ARTIFACT.stat().st_size,
         rmse_below_10=bool(result["rmse"] < 10),
         versions={
@@ -161,6 +104,7 @@ def main():
     REPORT.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2), flush=True)
     print(f"Modèle : {ARTIFACT}\nRésultats : {REPORT}", flush=True)
+    print(f"SHA-256 : {result['artifact_sha256']}", flush=True)
 
 
 if __name__ == "__main__":

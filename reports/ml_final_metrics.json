@@ -1,26 +1,26 @@
 {
-  "rows": 3375005,
-  "rmse": 5.404310900036857,
-  "mae": 2.852176091863712,
-  "bias": -0.11359443449579648,
+  "rows": 3896662,
+  "rmse": 5.806682253405992,
+  "mae": 3.1455362832335605,
+  "bias": -0.4638251043479792,
   "by_price": {
     "0-50 USD": {
-      "rows": 3097570,
-      "rmse": 4.561106508531209,
-      "mae": 2.5155652946942144,
-      "bias": 0.03871999517511657
+      "rows": 3522298,
+      "rmse": 4.841328829150147,
+      "mae": 2.7381556712532533,
+      "bias": -0.26730811111815
     },
     "50-100 USD": {
-      "rows": 241448,
-      "rmse": 8.009115297773485,
-      "mae": 5.735233555757647,
-      "bias": -0.8854911392863171
+      "rows": 324360,
+      "rmse": 8.462428821143654,
+      "mae": 6.067594881379096,
+      "bias": -1.3494933973307317
     },
     "plus de 100 USD": {
-      "rows": 35987,
-      "rmse": 22.761002139131065,
-      "mae": 12.48251617150517,
-      "bias": -8.045116715804838
+      "rows": 50004,
+      "rmse": 22.626678295745286,
+      "mae": 12.887096716849436,
+      "bias": -8.561498184652658
     }
   },
   "model": "lightgbm",
@@ -36,21 +36,14 @@
     "log_speed_mph"
   ],
   "feature_set": "vitesse_sans_passagers",
-  "test_note": "F\u00e9vrier d\u00e9j\u00e0 \u00e9valu\u00e9 par le mod\u00e8le initial ; le choix des variables est fond\u00e9 exclusivement sur janvier.",
   "training_period": [
     "2025-01-01",
     "2025-02-01"
   ],
-  "testing_period": [
-    "2025-02-01",
-    "2025-03-01"
-  ],
   "train_available": 3276247,
   "train_rows": 3276247,
-  "validation_rmse": 5.008600067982879,
   "iterations": 104,
   "training_seconds": 10.89333265499954,
-  "testing_seconds": 6.7219925110002805,
   "artifact_bytes": 296224,
   "rmse_below_10": true,
   "versions": {
@@ -61,5 +54,50 @@
     "pandas": "2.3.3",
     "numpy": "2.5.5",
     "joblib": "1.6.0"
-  }
+  },
+  "validation_period": [
+    "2025-02-01",
+    "2025-03-01"
+  ],
+  "validation_seconds": 9.644997005998448,
+  "selection_validation_rmse": 5.008600067982879,
+  "role": "temporal_holdout",
+  "source_eligible_rows": 3896693,
+  "excluded_outside_period": 31,
+  "artifact_sha256": "c44651432d0a6b312c8cb5ab50e315c55fb14a194d25e9ec2267bbdadf4d514b",
+  "original_validation_report_sha256": "f8157540ddca12b090aa6e88f1c5161c26a40805959e2183dae3695b74ef034f",
+  "testing_period": [
+    "2025-03-01",
+    "2025-04-01"
+  ],
+  "temporal_validation": {
+    "rows": 3375005,
+    "rmse": 5.404310900036857,
+    "mae": 2.852176091863711,
+    "bias": -0.11359443449579644,
+    "source_eligible_rows": 3375036,
+    "excluded_outside_period": 31,
+    "by_price": {
+      "0-50 USD": {
+        "rows": 3097570,
+        "rmse": 4.561106508531209,
+        "mae": 2.515565294694215,
+        "bias": 0.03871999517511657
+      },
+      "50-100 USD": {
+        "rows": 241448,
+        "rmse": 8.009115297773487,
+        "mae": 5.735233555757648,
+        "bias": -0.8854911392863171
+      },
+      "plus de 100 USD": {
+        "rows": 35987,
+        "rmse": 22.761002139131065,
+        "mae": 12.48251617150517,
+        "bias": -8.045116715804838
+      }
+    }
+  },
+  "testing_seconds": 8.358812853002746,
+  "test_note": "Mars r\u00e9serv\u00e9 \u00e0 l'\u00e9valuation finale du mod\u00e8le fig\u00e9. Ne pas utiliser ces r\u00e9sultats pour r\u00e9gler le mod\u00e8le."
 }
