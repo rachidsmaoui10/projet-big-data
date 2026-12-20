@@ -203,7 +203,8 @@ en NumPyDoc et conforme à Flake8.
 
 Les quatre captures suivantes sont des captures réelles de la démonstration
 janvier–février, antérieures à l'optimisation interne. La parité du contenu
-analytique a été contrôlée après l'optimisation.
+analytique a été contrôlée après l'optimisation ; le dashboard global
+a été affiché avec les mêmes KPI lors de la reconstruction sur clone neuf.
 
 ### Activité et demande
 
@@ -337,7 +338,21 @@ revue. Le workflow GitHub Actions déclenche tests Scala, assembly,
 pytest, flake8 et tests isolés à chaque push ou pull request. Son résultat
 sur runner GitHub reste à confirmer après publication.
 
-## 8. Limites et suites
+## 8. Reproductibilité et limites
+
+Le 20 décembre 2026, le pipeline principal a été rejoué depuis un clone
+local neuf du commit `e973a4e`, avec un environnement Python neuf et des
+volumes Docker distincts. Les 15 tests Scala Ex1, 49 tests Scala Ex2 et
+54 tests Python ML ont réussi. Janvier et février reproduisent exactement
+les effectifs, montants et multisets de clés ; 15/15 mesures BI sont
+inférieures à 2 s (médiane globale 0,644 s). La sélection et l’entraînement
+rejoués donnent le même SHA-256 du modèle ; les métriques de février et
+mars sont identiques aux résultats de référence. Le registre v1 a été
+publié, vérifié et restauré ; le cas d’inférence retourne 25,83 USD.
+Les deux interfaces ont été lancées et leurs résultats affichés.
+Le détail des preuves est dans [reproductibilite.md](reproductibilite.md).
+Cette reproduction ne constitue pas un nouveau test ML inédit ni un test
+sur un matériel différent.
 
 - Démonstration sur poste unique, pas de validation multi-nœuds ni SLA.
 - Publication mensuelle séquentielle : pas de transaction distribuée
@@ -349,9 +364,9 @@ sur runner GitHub reste à confirmer après publication.
 - Accès locaux, pas de déploiement Internet ni DataHub. En production :
   contrôle d'accès, observabilité centralisée, alertes, sauvegardes avec
   restauration testée, catalogue et validation sur cluster.
-- Les composants et leurs tests ont été exécutés localement. Le guide
-  racine permet de reconstruire le pipeline ; la vérification intégrale
-  depuis un clone vierge et le résultat de la CI distante sont à confirmer.
+- Le pipeline principal est reconstruit sur le même poste ; Airflow et
+  les tests d’intégration supplémentaires ont été exécutés sur le projet
+  original. Le résultat de la CI distante reste à confirmer.
 
 **Sources et preuves :** [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page),
 [dictionnaire TLC Yellow Taxi](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf),

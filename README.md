@@ -6,7 +6,8 @@ Projet CY Tech, Data Engineering pour l'intelligence artificielle.
 [Mini-rapport PDF](docs/rapport-projet-big-data.pdf) ·
 [Rapport Markdown](docs/rapport.md) ·
 [Contrôles de conformité](docs/controle-conformite.md) ·
-[Résultats expérimentaux](reports/)
+[Résultats expérimentaux](reports/) ·
+[Reproduction sur clone neuf](docs/reproductibilite.md)
 
 ## Résultats de référence
 
@@ -26,6 +27,12 @@ du dashboard portent sur janvier et février. Les chiffres ci-dessus
 correspondent aux fichiers et exécutions de référence, non à une garantie
 de reproduction bit à bit si les sources, l'ordre des lignes ou le matériel
 changent.
+
+Le 20 décembre 2026, le pipeline principal a été reconstruit dans un clone
+local neuf (`e973a4e`), avec un environnement Python et des volumes Docker
+isolés sur le même poste : effectifs, montants, empreintes et métriques ML
+reproduits, modèle identique octet pour octet, interfaces affichées.
+Voir [les preuves et le périmètre](docs/reproductibilite.md).
 
 ## Architecture
 
@@ -347,8 +354,10 @@ NYC_WAREHOUSE_STAGE_WRITER=jdbc bash scripts/test_warehouse_integration.sh
 
 La CI est définie pour push et pull request ; vérifier son résultat
 dans GitHub Actions après publication. Les exécutions documentées sont
-locales. Le guide de démarrage complet doit encore être vérifié depuis
-un clone neuf indépendant.
+locales. Le pipeline principal du guide a été vérifié sur un clone neuf
+et des volumes distincts ; les tests d’intégration supplémentaires et
+le DAG Airflow ont été exécutés sur le projet original, et non répétés
+dans ce clone. La CI distante reste à confirmer.
 
 ## Arrêt et sources
 

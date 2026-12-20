@@ -1,7 +1,7 @@
 # Contrôle de conformité — revue d'ingénierie
 
 Projet NYC Yellow Taxi — Rachid SMAOUI. État de la revue au 20 décembre 2026,
-avant validation du clone vierge et de la CI distante. Le rapport demandé
+après reproduction du pipeline principal sur clone neuf ; CI distante à confirmer. Le rapport demandé
 par le sujet est dans [rapport.md](rapport.md) et
 [rapport-projet-big-data.pdf](rapport-projet-big-data.pdf).
 
@@ -45,7 +45,7 @@ par le sujet est dans [rapport.md](rapport.md) et
 | 5.5 | Périmètre post-trajet explicite ; cible et exclusion des pourboires cash documentées. |
 | 6.1 | DAG mensuel Airflow, 11 tests et 4 tâches réelles réussies ; CI configurée, exécution GitHub en attente. |
 | R.1 | Mini-rapport (Markdown + PDF), architecture et flocon justifiés, quatre captures réelles intégrées. |
-| R.2 | Guide racine dans l'ordre des dépendances ; validation intégrale sur clone neuf encore à effectuer. |
+| R.2 | Guide racine ; reproduction du pipeline principal sur clone neuf et volumes isolés : réussie (voir reproductibilite.md). |
 
 ## Chiffres contrôlés
 
@@ -68,6 +68,16 @@ par le sujet est dans [rapport.md](rapport.md) et
   run `e5dbcea6-7632-40da-baa4-af1c43666199` ;
   contrôle des faits et agrégats : 3 473 035, 8 808 790 267 centimes.
 
+## Reproduction du pipeline principal — 20 décembre 2026
+
+- Clone local neuf du commit `e973a4e`, environnement Python et volumes Docker distincts.
+- 15 tests Scala Ex1, 49 tests Scala Ex2, assembly et 54 tests Python ML réussis ; Flake8 sans erreur.
+- Parité des clés RustFS/SQL : janvier 3 473 035, février 3 572 214, zéro différence.
+- BI : 15/15 répétitions sous 2 s, parité avec la référence ; médiane globale 0,644 s.
+- Entraînement refait : même empreinte SHA-256 ; métriques de février et mars reproduites.
+- Registre v1 publié, vérifié et restauré ; inférence 25,83 USD. Les deux interfaces affichent les résultats attendus.
+- Voir [reproductibilite.md](reproductibilite.md) pour le détail et le périmètre.
+
 ## Écarts assumés et limites
 
 - SHA-256 remplace le xxhash64 proposé dans la revue : empreinte métier
@@ -87,8 +97,13 @@ par le sujet est dans [rapport.md](rapport.md) et
   utilise des écritures conditionnelles et un manifeste mais n'est pas WORM.
 - Février n'est plus un test indépendant ; mars était inédit lors du premier
   test du modèle figé. Les courses >100 USD restent difficiles (biais −8,56 USD).
-- Les captures BI sont celles de la démonstration pré-optimisation ;
-  le contrôle de parité valide le contenu après optimisation. L'ancienne
-  capture ML n'est pas utilisée pour illustrer le périmètre post-trajet.
-- Résultat distant de la CI, validation complète du clone vierge, revue de
-  l'historique Git et envoi au professeur : à effectuer avant clôture.
+- Les quatre captures BI du mini-rapport sont celles de la démonstration
+  pré-optimisation ; le contrôle de parité et l’affichage du clone ont
+  confirmé les données après optimisation. Le montant reconstitué de
+  25,83 USD a été observé aussi dans l’interface ML du clone.
+- Reproduction sur le même poste, pas sur une autre machine ; DAG Airflow
+  et tests d’intégration supplémentaires exécutés sur le projet original.
+  CI distante, publication GitHub et envoi au professeur restent à confirmer.
+- Audit local de l’historique avant publication : 427 objets examinés, trois
+  valeurs de configuration recherchées, zéro correspondance. Ce contrôle
+  ciblé ne remplace pas un scanner exhaustif de secrets.
