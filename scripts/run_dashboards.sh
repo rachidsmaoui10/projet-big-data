@@ -15,7 +15,7 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 if [[ ! -f data/external/taxi_zone_lookup.csv ]]; then
-    echo "Référentiel TLC absent. Télécharger le CSV indiqué dans le README." >&2
+    echo "Référentiel TLC absent. Exécuter bash scripts/init_warehouse.sh." >&2
     exit 1
 fi
 if [[ ! -f machine-learning_exercice5/models/taxi_price.joblib ]]; then
@@ -92,7 +92,7 @@ pids+=("$!")
 pids+=("$!")
 
 echo "Analyse métier : http://127.0.0.1:8501"
-echo "Estimation     : http://127.0.0.1:8502"
+echo "Reconstitution : http://127.0.0.1:8502"
 echo "Ctrl+C arrête les deux applications (les conteneurs restent actifs)."
 # Si un serveur quitte, arrêter l'autre au lieu de laisser un orphelin.
 wait -n "${pids[@]}"

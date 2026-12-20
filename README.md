@@ -1,91 +1,89 @@
-# NYC Yellow Taxi | Data Engineering et Machine Learning
+# NYC Yellow Taxi — Data Engineering et Machine Learning
 
-Projet de Data Engineering pour l'intelligence artificielle, CY Tech.
-**Auteur : Rachid SMAOUI** · Données NYC TLC, janvier et février 2025.
+Projet CY Tech, Data Engineering pour l'intelligence artificielle.
+**Auteur : Rachid SMAOUI.**
 
-## Résultat
+[Mini-rapport PDF](docs/rapport-projet-big-data.pdf) ·
+[Rapport Markdown](docs/rapport.md) ·
+[Contrôles de conformité](docs/controle-conformite.md) ·
+[Résultats expérimentaux](reports/)
 
-| Indicateur | Valeur |
+## Résultats de référence
+
+| Indicateur | Résultat |
 |---|---:|
-| Trajets bruts | 7 052 769 |
-| Trajets valides intégrés à PostgreSQL | 7 045 249 |
-| Trajets en quarantaine | 7 520 |
-| Éligibles au Machine Learning | 6 651 305 |
-| RMSE finale sur février | 5,4043 USD |
-| MAE finale sur février | 2,8522 USD |
+| Trajets bruts, janvier–février 2025 | 7 052 769 |
+| Trajets valides dans PostgreSQL | 7 045 249 |
+| Trajets rejetés, janvier–février | 7 520 |
+| Éligibles ML, janvier–février | 6 651 305 |
+| Montant net enregistré (janvier–février) | 177 367 177,54 USD |
+| Latence médiane SQL + récupération, dashboard global (après optimisation) | 0,713 s |
+| Test ML final, mars 2025 (3 896 662 trajets) | RMSE 5,8067 USD ; MAE 3,1455 USD |
+| Orchestration Airflow, réexécution de janvier | 4 tâches réussies, 337,36 s |
 
-Deux applications locales : [analyse métier](http://127.0.0.1:8501)
-et [estimation du prix](http://127.0.0.1:8502). Leurs serveurs doivent
-être démarrés avant d'ouvrir ces liens.
-
-Le rapport figure dans [docs/rapport-projet-big-data.pdf](docs/rapport-projet-big-data.pdf).
-Les captures proviennent de l'exécution réelle dans [reports/figures](reports/figures/).
-Les contrôles et les résultats détaillés sont conservés dans
-[docs/controle-conformite.md](docs/controle-conformite.md) et [reports](reports/).
+Mars est traité dans le Data Lake uniquement pour le test ML ; les chiffres
+du dashboard portent sur janvier et février. Les chiffres ci-dessus
+correspondent aux fichiers et exécutions de référence, non à une garantie
+de reproduction bit à bit si les sources, l'ordre des lignes ou le matériel
+changent.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    TLC["NYC TLC : Parquet mensuels"] --> Collecte["Scala : collecte"]
-    Collecte --> Local["data/raw (janvier)"]
-    Local --> Raw["RustFS / nyc_raw"]
-    Collecte -->|Février : direct S3| Raw
-    Raw --> Spark["Job Scala / Spark : contrôle qualité"]
-    Spark -->|Rejets| Q["RustFS / nyc_rejected"]
-    Spark -->|Branche 1 : historique valide| P["RustFS / nyc_processed"]
-    Spark -->|Branche 2 : transformations en mémoire| DB["PostgreSQL / dw"]
-    Ref["Référentiel TLC + scripts SQL"] --> DB
+    TLC["NYC TLC : fichiers mensuels"] --> Collecte["Scala : collecte"]
+    Collecte --> Raw["RustFS : nyc_raw"]
+    Collecte --> Ref["RustFS : nyc_reference"]
+    Raw --> Spark["Spark : contrôle qualité"]
     Ref --> Spark
-    DB --> Dash["Streamlit : analyse OLAP"]
-    P --> ML["Python : étude, entraînement, inférence"]
-    ML --> App["Streamlit : estimation"]
+    Spark --> Q["RustFS : nyc_rejected"]
+    Spark --> P["Branche 1 : nyc_processed"]
+    Spark --> DB["Branche 2 : PostgreSQL dw"]
+    Ref --> DB
+    DB --> Agg["Agrégats OLAP"]
+    Agg --> Dash["Streamlit : analyse métier"]
+    P --> ML["Python : sélection, entraînement, évaluation"]
+    ML --> Registry["RustFS : registre de modèles"]
+    ML --> App["Streamlit : reconstitution du montant"]
+    Airflow["Airflow : orchestration"] -.-> Collecte
+    Airflow -.-> Spark
 ```
 
-- `spark_data_integration/` : exercice 1, téléchargement local, upload et
-  transfert direct.
-- `spark_data_integration_exercice2/` : exercice 2, job unique et deux branches.
-- `spark_data_integration_exercice3/` : exercice 3, schéma SQL en flocon et
-  insertion des références.
-- `dataviz_exercice4/` : exercice 4, requêtes PostgreSQL et dashboard.
-- `machine-learning_exercice5/` : exercice 5, benchmark, sélection de variables,
-  entraînement, inférence, tests et interface facultative.
-- `data/`, `notebooks/`, `references/`, `reports/`, `docs/` : arborescence
-  du sujet. Les notebooks ne sont pas nécessaires pour exécuter le projet.
+- `spark_data_integration/` : collecte locale et directe, référentiel TLC.
+- `spark_data_integration_exercice2/` : validation, quarantaine et deux branches.
+- `spark_data_integration_exercice3/` : schéma SQL en flocon, migrations,
+  dimensions et tests.
+- `dataviz_exercice4/` : accès OLAP et interface Streamlit.
+- `machine-learning_exercice5/` : scripts ML, tests et registre.
+- `orchestration/` : DAG mensuel Airflow ; `.github/workflows/ci.yml` : CI.
+- `scripts/` : lancement, initialisation et tests d'intégration.
+- `data/`, `references/`, `notebooks/`, `reports/`, `docs/` : arborescence du sujet.
 
-## Reproduire sur une machine neuve
+## Démarrage rapide — depuis un clone neuf
 
-Toutes les commandes ci-dessous sont à exécuter dans **Bash sous Linux**,
-par exemple Ubuntu 24.04 dans WSL2. Sous Windows, ouvrir Ubuntu avec
-`wsl -d Ubuntu-24.04` avant d'exécuter les commandes Bash.
+Exécuter les commandes **dans Bash Linux** (Ubuntu 24.04/WSL2 testé).
+Sous Windows, ouvrir Ubuntu, par exemple `wsl -d Ubuntu-24.04`, puis se
+placer dans la racine du dépôt. Arrêter les anciens services qui occupent
+les mêmes ports. Ne jamais écraser un `.env` ni supprimer des volumes
+existants pour suivre ce guide.
 
 ### 1. Prérequis
 
-Environnement utilisé : Ubuntu 24.04 WSL2, Java Temurin 17,
-Scala 2.13.18, SBT 1.12.7, Spark 4.2.0, Python 3.12,
-Docker Compose (RustFS 1.0.7 et PostgreSQL 16.16).
-Le job Spark utilise trois cœurs locaux et un tas Java maximal de 4 Gio.
-Prévoir environ 10 Gio de RAM, plusieurs gigaoctets d'espace libre pour
-les images, les dépendances, les volumes PostgreSQL et les fichiers Spark
-temporaires. Sur WSL2, vérifier aussi l'espace disponible sur le disque Windows.
-
-Installer les utilitaires système si nécessaire :
+JDK Temurin 17, Scala 2.13.18, SBT 1.12.7, Spark 4.2.0 (Hadoop 3.5.0),
+Python 3.12 et Docker Compose. Les images sont fixées à RustFS 1.0.7
+et PostgreSQL 16.16. Prévoir environ 10 Gio de RAM et plusieurs dizaines
+de Go disponibles pour dépendances, volumes, WAL et fichiers temporaires.
+Sur WSL2 vérifier l'espace du disque hébergeant Docker.
 
 ```bash
 sudo apt update
 sudo apt install -y git curl unzip zip python3.12 python3.12-venv libgomp1
-```
-
-Docker Engine ou Docker Desktop (intégration WSL activée) doit être
-opérationnel. Vérifier :
-
-```bash
 docker version
 docker compose version
 ```
 
-Installer [SDKMAN](https://sdkman.io/install/) si nécessaire. Depuis la racine
-du dépôt cloné, activer les versions du fichier `.sdkmanrc` :
+Installer [SDKMAN](https://sdkman.io/install/) s'il n'est pas présent, puis
+utiliser les versions de `.sdkmanrc` depuis la racine :
 
 ```bash
 source "$HOME/.sdkman/bin/sdkman-init.sh"
@@ -96,32 +94,51 @@ scala -version
 sbt --script-version
 ```
 
-Les projets Scala sont des projets SBT indépendants, importables dans IntelliJ
-IDEA avec Java 17. Les options JVM nécessaires à Spark sont déjà déclarées
-dans le `build.sbt` de l'exercice 2. Les exécutions validées ont été réalisées
-en ligne de commande sous Ubuntu WSL2.
+Installer Spark si la distribution exacte manque. Le téléchargement est
+volumineux ; choisir au besoin un répertoire situé sur un disque spacieux.
 
-### 2. Configuration locale et Python
+```bash
+mkdir -p "$HOME/opt"
+(
+  set -e
+  mkdir -p "$HOME/opt/spark-downloads"
+  cd "$HOME/opt/spark-downloads"
+  base=https://archive.apache.org/dist/spark/spark-4.2.0
+  file=spark-4.2.0-bin-hadoop3.tgz
+  curl -fL --retry 3 "$base/$file" -o "$file"
+  curl -fL --retry 3 "$base/$file.sha512" -o "$file.sha512"
+  sha512sum -c "$file.sha512"
+  tar -xzf "$file" -C "$HOME/opt"
+)
+export SPARK_HOME="$HOME/opt/spark-4.2.0-bin-hadoop3"
+export PATH="$SPARK_HOME/bin:$PATH"
+spark-submit --version
+```
 
-Depuis la racine du dépôt, ne jamais créer une nouvelle configuration par-dessus
-un fichier `.env` existant : les volumes Docker peuvent déjà contenir des
-données associées aux identifiants précédents.
+Pour IntelliJ, importer les modules SBT avec Java 17, activer
+« Add dependencies with provided scope to classpath » et, si nécessaire,
+ajouter l'option VM `--add-exports java.base/sun.nio.ch=ALL-UNNAMED`.
+La validation de référence a été effectuée en ligne de commande et non
+dans IntelliJ.
+
+### 2. Configuration et démarrage des services
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install --no-cache-dir -e '.[dashboard,ml]'
+python -m pip install -e '.[dashboard,ml]'
 python -m pip check
 
 if [ ! -f .env ]; then
+  (umask 077; cp .env.example .env)
   python - <<'PY'
 from pathlib import Path
 import secrets
 
-config = Path(".env.example").read_text()
+path = Path(".env")
+config = path.read_text()
 for token in ("CHANGE_ME_ACCESS", "CHANGE_ME_SECRET", "CHANGE_ME_PASSWORD"):
     config = config.replace(token, secrets.token_hex(16))
-path = Path(".env")
 path.write_text(config)
 path.chmod(0o600)
 PY
@@ -134,89 +151,83 @@ docker compose up -d
 docker compose ps
 ```
 
-Attendre que PostgreSQL soit prêt et que RustFS réponde :
+Attendre la disponibilité des deux services :
 
 ```bash
 docker compose exec -T postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 curl -fsS "$S3_ENDPOINT/health"
 ```
 
-Les services sont liés au loopback : RustFS API 9000, console 9001,
-PostgreSQL 5433 sur l'hôte (5432 dans le conteneur).
-Si une autre application occupe un port, l'arrêter ou adapter de façon cohérente
-les variables de `.env`. Ne pas exposer les services à Internet.
+RustFS API : 9000 ; console : 9001 ; PostgreSQL : 5433 sur l'hôte.
+Les ports sont liés à 127.0.0.1. Les identifiants sont locaux et
+`.env` est ignoré par Git. Ne pas exposer les services à Internet.
 
-### 3. Exercice 1 - collecter les données
+### 3. Collecte et initialisation du warehouse (exercices 1 et 3)
 
 ```bash
 (
+  set -e
   cd spark_data_integration
   sbt -batch test
+  sbt -batch "run download-zones"
   sbt -batch "run download 2025-01"
   sbt -batch "run upload 2025-01"
   sbt -batch "run direct 2025-02"
   sbt -batch "run list"
 )
+bash scripts/init_warehouse.sh
 ```
 
-Les objets attendus sont `nyc_raw/yellow_tripdata_2025-01.parquet` et
-`nyc_raw/yellow_tripdata_2025-02.parquet` dans le bucket défini par
-`S3_BUCKET`. Seul janvier est enregistré dans `data/raw`.
-La collecte vérifie la taille et l'empreinte SHA-256 des objets, évite
-l'écrasement en exécution séquentielle et contrôle la signature Parquet.
+La commande `download-zones` conserve le CSV local et sa copie canonique
+dans `nyc_reference/`. L'initialisation vérifie les 265 zones, exécute
+`creation.sql` puis `insertion.sql` via un flux COPY côté client, sans
+copie manuelle dans le conteneur ni privilège superutilisateur requis
+pour le chargement du CSV. Elle est réexécutable. Les migrations numérotées
+sont réservées aux installations historiques : un clone neuf utilise
+directement le schéma final de `creation.sql`.
 
-### 4. Exercice 3 - préparer le schéma (avant la branche 2 de l'exercice 2)
+### 4. Compiler et lancer le job Spark (exercice 2)
 
 ```bash
-mkdir -p data/external
-curl -fL --retry 2 \
-  https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv \
-  -o data/external/taxi_zone_lookup.csv
-
-docker compose cp data/external/taxi_zone_lookup.csv postgres:/tmp/taxi_zone_lookup.csv
-
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
-  -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  < spark_data_integration_exercice3/creation.sql
-
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
-  -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  < spark_data_integration_exercice3/insertion.sql
+(cd spark_data_integration_exercice2 && sbt -batch test assembly)
+export SPARK_MASTER='local[3]'
+# Optionnel : SPARK_LOCAL_DIRS vers un disque spacieux (répertoire existant).
+# export SPARK_LOCAL_DIRS=/chemin/vers/spark-tmp
+bash scripts/run_spark.sh run 2025-01
+bash scripts/run_spark.sh run 2025-02
+bash scripts/run_spark.sh verify-keys 2025-01
+bash scripts/run_spark.sh verify-keys 2025-02
 ```
 
-Le schéma `dw` comprend une table de faits et neuf dimensions, avec
-normalisation des zones et du calendrier. Le CSV est utilisé également par
-Spark et l'interface d'inférence.
-
-### 5. Exercice 2 - validation et ingestion multi-branche
+Le script lance le JAR assemblé par `spark-submit` avec un driver de 4 Gio,
+les dépendances Spark en provided et le connecteur S3A adapté à Hadoop 3.5.0.
+Le master est configurable. Sur le poste de référence, les deux mois sont
+traités successivement afin de maîtriser la RAM. Sur un environnement
+dimensionné, la commande multi-mois équivalente est :
 
 ```bash
-# Choisir un répertoire temporaire avec assez d'espace, si nécessaire :
-# export SPARK_LOCAL_DIRS=/chemin/vers/disque/avec/espace/spark-tmp
-(
-  cd spark_data_integration_exercice2
-  sbt -batch test
-  sbt -batch "run run 2025-01 2025-02"
-)
+# Alternative aux deux commandes run précédentes, pas une étape supplémentaire.
+spark-submit --class fr.cytech.integration.Main \
+  --master 'local[3]' --driver-memory 4g \
+  --packages org.apache.hadoop:hadoop-aws:3.5.0 \
+  spark_data_integration_exercice2/target/scala-2.13/nyc-taxi-integration.jar \
+  run 2025-01 2025-02
 ```
 
-Les commandes `profile`, `audit`, `clean` (sans ingestion SQL) sont également
-disponibles. La commande `run` effectue les deux branches dans le même job.
-Elle réécrit les partitions mensuelles nettoyées et rejetées dans RustFS,
-puis publie les lignes valides dans PostgreSQL via une table de transit.
-Le remplacement des mois SQL est transactionnel et la réexécution
-séquentielle ne duplique pas les trajets.
-
-Vérification SQL :
+Le job écrit les parquets valides et les rejets dans RustFS. Il charge
+PostgreSQL via COPY par partition Spark, remplace le mois SQL dans une
+transaction et rafraîchit ses agrégats BI dans la même transaction.
+Le contrôle `verify-keys` compare exactement les multisets d'empreintes
+dans les deux stockages. La Spark UI est accessible pendant l'exécution
+(4040 ou un port suivant). Les modes `profile`, `audit`, `check` et
+`clean` sont disponibles ; `clean` ne publie pas les faits SQL.
 
 ```bash
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
   -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  'SELECT source_month, count(*) AS trajets, sum(total_amount) AS montant_net
+  'SELECT source_month, count(*) AS trajets, sum(total_amount) AS montant
    FROM dw.fact_trip GROUP BY source_month ORDER BY source_month;'
 ```
-
-Résultats de l'exécution de référence :
 
 | Mois | Trajets | Montant net (USD) |
 |---|---:|---:|
@@ -224,96 +235,131 @@ Résultats de l'exécution de référence :
 | 2025-02 | 3 572 214 | 89 279 274,87 |
 | Total | 7 045 249 | 177 367 177,54 |
 
-Les sources TLC peuvent être mises à jour par leur producteur ; les résultats
-ci-dessus correspondent aux fichiers effectivement collectés, et non à une
-promesse de résultats identiques si les données publiques changent.
-
-### 6. Exercice 4 - contrôle de l'agrégation
+### 5. Contrôler et ouvrir le dashboard (exercice 4)
 
 ```bash
+python -m flake8 dataviz_exercice4
 python dataviz_exercice4/data_access.py
+# Facultatif : mesure non mise en cache et comparaison avec les faits.
+python -u dataviz_exercice4/benchmark_dashboard.py
 ```
 
-Le script vérifie les totaux de neuf sections d'agrégation et la cohérence
-du filtre mensuel. Le lancement du dashboard est indiqué à l'étape 8.
+Pour ouvrir uniquement le dashboard, dans un autre terminal Bash avec
+le virtualenv et les variables de `.env` chargés :
 
-### 7. Exercice 5 - reconstruire le modèle
+```bash
+python -m streamlit run dataviz_exercice4/dashboard.py \
+  --server.address 127.0.0.1 --server.port 8501
+```
+
+Ouvrir http://127.0.0.1:8501 dans le navigateur hôte. Arrêter ce serveur
+avec Ctrl+C avant d'utiliser le lanceur des deux interfaces à l'étape 7.
+
+### 6. Reconstruire et évaluer le modèle (exercice 5)
+
+Ces commandes sont destinées à un clone neuf et à un registre neuf.
+Elles régénèrent les rapports JSON ; ne pas relancer l'entraînement dans
+le dépôt de référence pour une simple démonstration. La sélection est
+fondée exclusivement sur janvier ; février est une validation temporelle.
 
 ```bash
 python -m pytest -q machine-learning_exercice5/tests
 python -m flake8 machine-learning_exercice5
-
 python -u machine-learning_exercice5/benchmark.py
 python -u machine-learning_exercice5/feature_study.py
 python -u machine-learning_exercice5/feature_selection.py
+python machine-learning_exercice5/train.py --check-selection
 python -u machine-learning_exercice5/train.py
+model_sha=$(sha256sum machine-learning_exercice5/models/taxi_price.joblib | cut -d' ' -f1)
+val_sha=$(sha256sum reports/ml_validation_metrics.json | cut -d' ' -f1)
+```
 
+Figer l'empreinte puis collecter mars et traiter **uniquement la branche 1** :
+
+```bash
+(cd spark_data_integration && sbt -batch "run direct 2025-03")
+bash scripts/run_spark.sh clean 2025-03
+python -u machine-learning_exercice5/evaluate_final.py \
+  --expected-sha256 "$model_sha" \
+  --validation-report-sha256 "$val_sha"
+```
+
+Mars était inédit lors du premier test historique ; une reconstruction
+aujourd'hui reproduit le protocole mais ne constitue pas un nouveau
+test indépendant. Ne pas utiliser les résultats de mars pour régler
+un nouveau modèle. Vérifier `rmse_below_10` dans le rapport final.
+
+```bash
+python machine-learning_exercice5/model_registry.py publish \
+  --version v1 --expected-sha256 "$model_sha"
+python machine-learning_exercice5/model_registry.py verify \
+  --version v1 --expected-sha256 "$model_sha"
 python machine-learning_exercice5/inference.py \
   --pickup-datetime '2025-02-15 18:30:00' --distance 3.2 \
   --duration 900 --pickup-zone 161 --dropoff-zone 237 --rate-code 1
 ```
 
-Le modèle `machine-learning_exercice5/models/taxi_price.joblib` est reconstruit
-localement. Le benchmark et l'étude de variables sont basés sur janvier ; le
-test final est effectué sur février. Le modèle initial a déjà été évalué sur
-février, donc l'évaluation révisée n'est pas un test totalement inédit.
-Le résultat de référence de l'inférence est 25,83 USD. Les détails et les
-limitations sont précisés dans [le README de l'exercice 5](machine-learning_exercice5/README.md).
+La version v1 ne peut pas être remplacée avec un contenu divergent par
+ce script. Sur un RustFS contenant déjà le modèle de référence, préférer
+la restauration vérifiée décrite dans le
+[README ML](machine-learning_exercice5/README.md). L'empreinte historique
+est consignée dans `reports/ml_final_metrics.json` ; l'artefact local
+n'est pas dans Git. Résultat historique du cas d'inférence : 25,83 USD.
+Le modèle reconstitue le montant enregistré après trajet ; ce n'est
+pas un devis avant départ et le montant exclut les pourboires en espèces.
 
-Les fichiers JSON versionnés contiennent les résultats de l'exécution de
-référence. Relancer les scripts les régénère (notamment les temps de calcul).
-Les scripts d'entraînement et d'inférence ne sont pas des notebooks.
-La documentation NumPyDoc a été traitée via Pyment 0.3.3, dans une copie
-temporaire ; les sections perdues ont été restaurées, l'équivalence AST
-vérifiée, puis Flake8 et les 29 tests ont été relancés. Éviter
-`pyment -w` directement sur le code validé.
-
-### 8. Démarrer les deux interfaces
-
-Une fois les données et le modèle disponibles, exécuter depuis la racine :
+### 7. Démarrer les deux interfaces
 
 ```bash
 bash scripts/run_dashboards.sh
 ```
 
-Puis ouvrir dans le navigateur hôte :
+- Analyse métier : http://127.0.0.1:8501
+- Reconstitution du montant : http://127.0.0.1:8502
 
-- [Dashboard analytique](http://127.0.0.1:8501)
-- [Estimation du prix](http://127.0.0.1:8502)
-
-Le script vérifie les prérequis, la base de données et les ports. Il lance
-deux serveurs Streamlit liés à l'interface locale. `Ctrl+C` arrête les
-deux applications sans supprimer les données. Arrêter d'abord les anciennes
-instances Streamlit si les ports 8501 et 8502 sont occupés.
-
-Pour vérifier l'accessibilité des serveurs :
+Ouvrir ces liens après le démarrage. Ctrl+C arrête les applications, sans
+supprimer les données. Pour vérifier les serveurs depuis un autre terminal :
 
 ```bash
 curl -fsS http://127.0.0.1:8501/_stcore/health
 curl -fsS http://127.0.0.1:8502/_stcore/health
 ```
 
-Sous Windows, on peut utiliser `curl.exe` dans PowerShell pour ce contrôle.
-Le serveur local n'est pas une application hébergée sur Internet.
+Sous Windows, utiliser éventuellement `curl.exe` dans PowerShell.
 
-## Arrêt, sources et limites
+### 8. Orchestration facultative et contrôles
+
+Le [guide Airflow](orchestration/README.md) contient l'installation isolée,
+le test réel d'un mois, le lancement du scheduler et les consignes
+d'activation. Le DAG est initialement en pause et publie les prochains
+mois uniquement après activation explicite.
+
+Tests supplémentaires sur bases temporaires isolées, pendant que
+PostgreSQL est actif et sans ingestion concurrente :
 
 ```bash
-docker compose down
+python -m unittest discover -s scripts/tests -v
+bash scripts/test_warehouse_init.sh
+bash scripts/test_warehouse_migration.sh
+NYC_WAREHOUSE_STAGE_WRITER=copy bash scripts/test_warehouse_integration.sh
+NYC_WAREHOUSE_STAGE_WRITER=jdbc bash scripts/test_warehouse_integration.sh
 ```
 
-Les volumes persistent après cet arrêt. Ne pas ajouter `-v` sauf volonté
-explicite de supprimer les données stockées. Le fichier `.env`, les gros
-Parquet, le CSV de référence et les artefacts joblib ne sont pas versionnés.
-Toutes les étapes nécessaires à leur reconstruction sont décrites ci-dessus.
+La CI est définie pour push et pull request ; vérifier son résultat
+dans GitHub Actions après publication. Les exécutions documentées sont
+locales. Le guide de démarrage complet doit encore être vérifié depuis
+un clone neuf indépendant.
 
-Source officielle : [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
-Le dictionnaire de données est archivé dans `references/`.
+## Arrêt et sources
 
-Le modèle couvre les trajets éligibles de janvier-février 2025 ; l'estimation
-est conditionnelle aux informations fournies, y compris distance, durée et
-tarif applicable. Elle ne constitue pas un devis garanti avant départ et
-n'inclut pas les pourboires en espèces. Les trajets chers ont une erreur
-plus importante. Les règles de qualité projet sont documentées dans le rapport.
-Le périmètre comprend les cinq exercices obligatoires et le frontend ML
-facultatif ; l'orchestration de l'exercice 6 n'est pas implémentée.
+```bash
+docker compose stop
+```
+
+Les volumes persistent. Ne pas ajouter `-v` à `docker compose down`
+sauf décision explicite de supprimer les données. Ne pas publier les
+secrets, les données brutes, les artefacts joblib ou les caches.
+
+Source : [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
+Le dictionnaire de données est archivé dans `references/`. Les seuils de
+qualité du projet, les choix et les limites sont détaillés dans le rapport.

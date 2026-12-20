@@ -1,145 +1,94 @@
-# Controle de conformite
+# Contrôle de conformité — revue d'ingénierie
 
-## Infrastructure
-- Ubuntu WSL2 : valide.
-- Java 17, Scala 2.13.18, SBT 1.12.7 : valides.
-- RustFS 1.0.7 : service operationnel.
-- PostgreSQL 16.16 : connexion SQL validee.
+Projet NYC Yellow Taxi — Rachid SMAOUI. État de la revue au 20 décembre 2026,
+avant validation du clone vierge et de la CI distante. Le rapport demandé
+par le sujet est dans [rapport.md](rapport.md) et
+[rapport-projet-big-data.pdf](rapport-projet-big-data.pdf).
 
-## Exercice 1 - Collecte (19/12/2026)
+## Exigences du sujet
 
-- [x] Telechargement local dans data/raw.
-- [x] Transfert du Parquet local vers RustFS.
-- [x] Telechargement direct vers RustFS.
-- [x] Verification des tailles et empreintes SHA-256.
-- [x] Protection contre les ecrasements en execution sequentielle.
-- [x] Six tests unitaires reussis.
-- [x] Respect de l'arborescence Scala demandee.
+| Exercice | Preuve |
+|---|---|
+| 1 — Collecte | Download local, upload RustFS, direct ; contrôles taille/signature/SHA-256 ; tests et transferts réels. |
+| 2 — Nettoyage, deux branches | Un job Spark, contrat TLC, parquets valides/rejets, transformations en mémoire vers PostgreSQL. |
+| 3 — OLAP SQL | Flocon, neuf dimensions, PK/FK/CHECK, creation.sql, insertion.sql, justification dans le rapport. |
+| 4 — Visualisation | Streamlit connecté à PostgreSQL et quatre captures dans le rapport. |
+| 5 — ML | Lecture RustFS, scripts Python, cible total_amount, RMSE mars 5,8067 USD < 10, NumPyDoc/Pyment, Flake8, tests d'entrées et interface. |
+| 6 — Bonus | DAG Airflow mensuel testé réellement, CI définie. |
+| Rendu | README de démarrage, rapport Markdown et PDF, lien GitHub à transmettre après publication, PDF à envoyer par mail. |
 
-### Resultats
-- Janvier 2025 : 59158238 octets.
-- Fevrier 2025 : 60343086 octets.
-- Total RustFS : 119501324 octets.
+## Liste de la revue et preuves de validation
 
-Le bucket nyc-taxi contient le prefixe nyc_raw/.
-Le fichier de fevrier est absent du dossier local data/raw,
-confirmant le fonctionnement du transfert direct.
+| ID | Correction et validation locale |
+|---|---|
+| 1.1 | download-zones : validation 265 IDs, local + RustFS, référence commune. |
+| 1.2 | Retry maximum 3, réouverture des flux, tests de coupure simulée ; transferts réels. |
+| 1.3 | Journalisation SLF4J ; 15 tests Ex1 réussis. |
+| 2.1 | Master configurable ; spark-submit exécuté avec local[3]. |
+| 2.2 | Scope provided, assembly, JAR contrôlé et lancement réel Spark 4.2.0. |
+| 2.3 | Refactorisation Scala (pattern matching, Try/rollback, accès Option sûrs). |
+| 2.4 | Titres de logs corrigés, schéma non imprimé en production. |
+| 2.5 | Contrat obligatoire/optionnel ; fichier 2024 réellement vérifié, CBD NULL ; contraintes SQL compatibles. |
+| 2.6 | Référentiel zones canonique RustFS. |
+| 2.7 | trip_key SHA-256 stable ; janvier et février : parité exacte des multisets, zéro écart. |
+| 2.8 | dw.etl_run, UI Spark, test réel SUCCESS et FAILED ; timestamps de publication. |
+| 2.9 | Modules Scala séparés, exploration dans TaxiExploration.scala, intégration sur PostgreSQL isolé ; rollback vérifié. |
+| 2.10 | COPY par partition, reprise protégée ; benchmark 20,744 s JDBC contre 10,014 s COPY, même signature. |
+| 3.1 | Client COPY ; initialisation répétée dans une base isolée avec rôle non-superutilisateur ; 4 tests Python. |
+| 3.2 | Partition RANGE par mois ; migration réelle 7 045 249 faits, signatures identiques, séquence et tests de rollback. |
+| 4.1 | Deux tables d'agrégats transactionnelles ; benchmark 5 scénarios × 3, parité, 15/15 < 2 s SQL + récupération. |
+| 4.2 | NumPyDoc et Flake8 sans erreur, AST du code préservé lors de la mise en style ; vérification réelle. |
+| 5.1 | Mars acquis après gel de l'artefact ; février reproduit ; test final mars 3 896 662 trajets. |
+| 5.2 | Choix automatique via JSON, politique de tolérance 0,01 USD, contrôles SHA-256 des rapports. |
+| 5.3 | Registre RustFS v1 : publication, vérification, restauration et inférence réelles ; republication identique. |
+| 5.4 | Baseline historique non régénéré retiré du rendu courant. |
+| 5.5 | Périmètre post-trajet explicite ; cible et exclusion des pourboires cash documentées. |
+| 6.1 | DAG mensuel Airflow, 11 tests et 4 tâches réelles réussies ; CI configurée, exécution GitHub en attente. |
+| R.1 | Mini-rapport (Markdown + PDF), architecture et flocon justifiés, quatre captures réelles intégrées. |
+| R.2 | Guide racine dans l'ordre des dépendances ; validation intégrale sur clone neuf encore à effectuer. |
 
-## Exercice 2 - Branche 1 (19/12/2026)
+## Chiffres contrôlés
 
-- 20 colonnes validees selon le dictionnaire NYC TLC.
-- 12 tests unitaires reussis.
-- 7052769 lignes brutes.
-- 7045249 lignes valides.
-- 7520 lignes en quarantaine.
-- 6651305 lignes eligibles au Machine Learning.
-- Ecriture et relecture Parquet dans RustFS validees.
-- Donnees brutes conservees.
+- Janvier : brut 3 475 226, valide 3 473 035, rejet 2 191, ML 3 276 269.
+- Février : brut 3 577 543, valide 3 572 214, rejet 5 329, ML 3 375 036.
+- Mars, branche 1 : brut 4 145 257, valide 4 122 781, rejet 22 476,
+  ML 3 896 693 ; test borné au mois réel 3 896 662.
+- Montant net total SQL janvier–février : 177 367 177,54 USD.
+- 49 tests unitaires Scala Ex2 ; 7 tests d'intégration COPY dans la
+  version finale, incluant la publication des agrégats et le rollback.
+- Benchmark BI final global : 39,196 s sur faits, 0,713 s médiane sur
+  agrégats ; 0,862 s maximum toutes répétitions.
+- Modèle LightGBM, 8 variables, 104 arbres ; janvier 3 276 247 lignes.
+  Février validation RMSE 5,4043, MAE 2,8522 ; mars test RMSE 5,8067,
+  MAE 3,1455 ; biais mars −0,4638 USD.
+- Modèle de référence : SHA-256
+  `c44651432d0a6b312c8cb5ab50e315c55fb14a194d25e9ec2267bbdadf4d514b`.
+  Registre et restauration vérifiés ; 54 tests Python ML, Flake8 et pip check.
+- Airflow : quatre tâches réussies, 337,356 s de DagRun, 301,418 s ETL ;
+  run `e5dbcea6-7632-40da-baa4-af1c43666199` ;
+  contrôle des faits et agrégats : 3 473 035, 8 808 790 267 centimes.
 
-### Decisions de qualite
+## Écarts assumés et limites
 
-- Champs manquants Flex Fare conserves.
-- Montants signes conserves et signales.
-- Seuils projet : 500 miles, 24 heures et 1000 USD.
-- Les seuils projet ne sont pas imposes par NYC TLC.
-- Tolerance de date : un jour autour du mois source.
-- Conservation des doublons faute d'identifiant unique.
-- Partitionnement mensuel des donnees nettoyees et rejetees.
-
-## Exercice 3 - Data Warehouse (19/12/2026)
-
-- PostgreSQL : modele en flocon.
-- Une table de faits et neuf tables de dimensions.
-- Normalisation des dimensions geographiques et temporelles.
-- 265 zones, 9861 jours et 324 mois.
-- 32 contraintes sur la table de faits.
-- Cinq index d'optimisation.
-- Sept controles SQL reussis.
-- Transaction de test annulee : aucun trajet fictif conserve.
-- Scripts creation.sql et insertion.sql conformes a l'arborescence.
-- Montants stockes au centime.
-- Calendrier 2009-2035.
-- Aucun Data Mart physique distinct.
-
-## Exercice 2 - Branche 2
-
-- 14 tests unitaires Scala reussis.
-- Job Spark unique avec deux branches.
-- Transformations OLAP en memoire.
-- Ingestion JDBC transactionnelle.
-- 7045249 trajets integres dans PostgreSQL.
-- 6651305 trajets eligibles au ML.
-- Duree de l'ingestion : 539 secondes.
-- Aucune contrainte non validee.
-- Aucune table de transit restante.
-- Idempotence testee par reexecution de janvier.
-- Comptages et montants identiques apres reexecution.
-- Identifiants techniques regeneres pour le mois recharge.
-
-## Exercice 4 - Visualisation des données
-
-- [x] Dashboard interactif Streamlit connecté au Data Warehouse PostgreSQL.
-- [x] Agrégations multidimensionnelles OLAP en SQL.
-- [x] Analyse de l'activité, des territoires, des tarifs et des aéroports.
-- [x] Filtres interactifs et export CSV.
-- [x] Vérification du total : 7 045 249 trajets.
-- [x] Montant net total : 177 367 177,54 USD.
-- [x] Filtre janvier : 3 473 035 trajets et 88 087 902,67 USD.
-- [x] Quatre captures disponibles dans reports/figures.
-
-## Exercice 5 - Machine Learning
-
-- Lecture des données Parquet nettoyées depuis RustFS.
-- Comparaison Ridge, LightGBM et CatBoost sur validation temporelle.
-- Étude statistique des variables, ablations et feature engineering.
-- Modèle final : LightGBM, 8 variables, 104 arbres.
-- Entraînement : 3 276 247 trajets de janvier 2025.
-- Test : 3 375 005 trajets de février 2025.
-- RMSE : 5,4043 USD, inférieure au seuil de 10 USD.
-- MAE : 2,8522 USD.
-- Inférence réelle : 25,83 USD ; durée nulle rejetée.
-- Documentation NumPyDoc traitée par Pyment : 60 docstrings contrôlées.
-- Équivalence du code exécutable vérifiée par comparaison AST.
-- Pytest : 29 tests réussis ; Flake8 sans erreur.
-- Dépendances figées dans pyproject.toml ; pip check réussi.
-- Interface Streamlit facultative réalisée.
-- Limite : sous-estimation des trajets coûteux ; février déjà
-  évalué avec le modèle initial.
-
-## Audit de préparation au rendu
-
-- Archive du dépôt contrôlée (commit 09d11b85) : cinq exercices, scripts
-  SQL séparés, projets SBT et dépendances Python présents.
-- Cinq captures des interfaces réelles présentes et cohérentes avec les
-  résultats enregistrés, dont la prédiction de 25,83 USD.
-- Les données volumineuses, le fichier .env et les modèles joblib ne figurent
-  pas dans l'archive ; les valeurs de .env.example sont des exemples.
-- README complété avec les étapes de reconstruction du projet, en respectant
-  l'ordre collecte, références SQL, ingestion, benchmark et entraînement.
-- Script scripts/run_dashboards.sh : syntaxe Bash vérifiée ; vérification
-  en conditions réelles à effectuer sur l'environnement Ubuntu.
-- Rapport PDF : cinq exercices décrits et cinq captures incluses.
-- L'exécution sur une autre machine neuve n'a pas été effectuée dans cet audit
-  statique. Les contrôles opérationnels précédents ont été effectués sur WSL2.
-- Écart administratif : lien du template non renseigné dans le sujet ;
-  dépôt autonome construit à partir de l'annexe. Le syllabus prescrit un
-  fork et une pull request vers le squelette enseignant. Une PR interne au
-  dépôt autonome n'est pas équivalente à une PR vers le dépôt enseignant.
-- IntelliJ IDEA figure parmi les outils demandés par le syllabus. Les
-  exécutions validées ont été réalisées via SBT sous Ubuntu WSL2 ; les projets
-  sont importables comme projets SBT, mais l'ouverture dans IntelliJ n'a pas
-  été vérifiée.
-
-## Revue technique - Exercice 1
-
-- Automatisation du téléchargement du référentiel TLC.
-- Validation des 265 identifiants de zones.
-- Stockage du référentiel sous nyc_reference/ dans RustFS.
-- Trois tentatives maximum sur erreur transitoire.
-- Réouverture du flux à chaque nouvelle tentative.
-- Journalisation technique avec SLF4J.
-- 15 tests unitaires réussis.
-- Téléchargement et nouveaux transferts réels vérifiés.
-- Empreintes SHA-256 identiques aux données initiales.
-- Absence d'écrasement en réexécution séquentielle.
-- Limite : coupure réseau testée par simulation unitaire.
+- SHA-256 remplace le xxhash64 proposé dans la revue : empreinte métier
+  plus longue, non unique, doublons préservés.
+- Tests PostgreSQL réels sur base temporaire Docker plutôt que Testcontainers ;
+  exploration Scala isolée plutôt que notebook non nécessaire.
+- Agrégats district et ventilations spécialisées plutôt que grain fin unique ;
+  parité mesurée, latence SQL distincte du rendu navigateur.
+- Exécution Spark locale (pas de cluster distribué testé) ; IntelliJ non testé.
+  L'orchestration est en pause initialement ; la tâche finale contrôle les
+  agrégats déjà rafraîchis dans la transaction, sans calcul redondant.
+- Aucun DataHub ; non exigé par les cinq exercices.
+- Le backup PostgreSQL 487 Mo a un catalogue lisible ; restauration complète
+  non réalisée. L'ancienne table de faits conservée après migration ne représente
+  pas les rechargements futurs.
+- La publication RustFS/SQL n'est pas atomique entre les services. Le registre
+  utilise des écritures conditionnelles et un manifeste mais n'est pas WORM.
+- Février n'est plus un test indépendant ; mars était inédit lors du premier
+  test du modèle figé. Les courses >100 USD restent difficiles (biais −8,56 USD).
+- Les captures BI sont celles de la démonstration pré-optimisation ;
+  le contrôle de parité valide le contenu après optimisation. L'ancienne
+  capture ML n'est pas utilisée pour illustrer le périmètre post-trajet.
+- Résultat distant de la CI, validation complète du clone vierge, revue de
+  l'historique Git et envoi au professeur : à effectuer avant clôture.
