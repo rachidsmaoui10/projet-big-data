@@ -1,4 +1,4 @@
-"""Interface de démonstration du modèle de prix NYC Yellow Taxi."""
+"""Interface de reconstitution du montant enregistré NYC Yellow Taxi."""
 
 from datetime import date, datetime, time
 from pathlib import Path
@@ -144,21 +144,21 @@ def show_result(result):
     result : dict or None
         Résultat d'inférence et caractéristiques soumises.
     """
-    st.subheader("Estimation du montant")
+    st.subheader("Montant reconstitué")
     if result is None:
-        st.info("Renseignez le trajet, puis lancez l'estimation.")
+        st.info("Renseignez les caractéristiques finales du trajet.")
         return
 
     price = f"{result['price']:,.2f}".replace(",", " ").replace(".", ",")
     st.markdown(
         '<div class="taxi-output">'
-        '<div class="taxi-output-label">Montant estimé</div>'
+        '<div class="taxi-output-label">Montant reconstitué</div>'
         f'<div class="taxi-price">{price} $</div>'
         '<div class="taxi-currency">Dollars américains (USD)</div>'
         '</div>',
         unsafe_allow_html=True,
     )
-    st.caption("TRAJET ESTIMÉ")
+    st.caption("TRAJET RENSEIGNÉ")
     st.write("**Départ**")
     st.write(result["pickup"])
     st.write("**Arrivée**")
@@ -168,33 +168,33 @@ def show_result(result):
     first.metric("Distance", f"{result['distance']:.2f} mi")
     second.metric("Durée", f"{result['duration'] / 60:.2f} min")
     st.caption(f"Tarif : {result['rate']}")
-    if not date(2025, 1, 1) <= result["departure"].date() < date(2025, 3, 1):
+    if not date(2025, 1, 1) <= result["departure"].date() < date(2025, 4, 1):
         st.warning(
-            "Date hors période étudiée (janvier–février 2025). "
+            "Date hors période étudiée (janvier–mars 2025). "
             "La performance n'a pas été vérifiée sur cette période."
         )
     st.caption(
-        "Estimation conditionnelle aux informations fournies, "
-        "non garantie comme prix final. Hors pourboires en espèces."
+        "Montant TLC estimé, hors pourboires en espèces. "
+        "Ce résultat ne constitue pas un devis."
     )
 
 
 def main():
     """Construire le formulaire et appeler le pipeline d'inférence."""
     st.set_page_config(
-        page_title="NYC Yellow Taxi | Estimation",
+        page_title="NYC Yellow Taxi | Reconstitution",
         page_icon="🚕",
         layout="wide",
     )
     st.markdown(STYLE, unsafe_allow_html=True)
     st.markdown(
         '<div class="taxi-eyebrow">NYC Yellow Taxi</div>'
-        '<div class="taxi-title">Estimation du prix d’un trajet</div>',
+        '<div class="taxi-title">Reconstitution du montant d’un trajet</div>',
         unsafe_allow_html=True,
     )
     st.write(
-        "Estimez le montant à partir de la distance, de la durée, "
-        "des zones et du tarif applicable."
+        "Reconstituez le montant enregistré à partir des caractéristiques "
+        "réelles d’une course terminée. Ce modèle ne fournit pas de devis."
     )
     try:
         labels = load_zones(str(ZONE_FILE), ZONE_FILE.stat().st_mtime_ns)
@@ -234,19 +234,19 @@ def main():
             departure_time = c2.time_input("Heure locale", time(18, 30))
             c1, c2 = st.columns(2)
             distance = c1.number_input(
-                "Distance (miles)", min_value=0.01, max_value=500.0,
+                "Distance réelle (miles)", min_value=0.01, max_value=500.0,
                 value=3.2, step=0.1, format="%.2f",
-                help="Distance parcourue ou estimation d'un itinéraire.",
+                help="Distance réellement parcourue selon le taximètre.",
             )
             duration_min = c2.number_input(
-                "Durée (minutes)", min_value=0.02, max_value=1440.0,
+                "Durée réelle (minutes)", min_value=0.02, max_value=1440.0,
                 value=15.0, step=1.0, format="%.2f",
-                help="Durée mesurée ou estimée, convertie en secondes.",
+                help="Durée mesurée de la course, convertie en secondes.",
             )
             rate = st.selectbox(
-                "Tarif applicable", list(RATE_LABELS),
+                "Code tarifaire final", list(RATE_LABELS),
                 format_func=RATE_LABELS.get,
-                help="Non renseigné uniquement si le tarif est absent.",
+                help="Code final de la course ; non renseigné si absent.",
             )
             passengers = None
             if "passengers" in columns:
@@ -257,7 +257,7 @@ def main():
                     ),
                 )
             submitted = st.form_submit_button(
-                "Estimer le prix", type="primary",
+                "Reconstituer le montant", type="primary",
                 use_container_width=True,
             )
 
@@ -282,13 +282,6 @@ def main():
                 st.error(f"Estimation impossible : {error}")
         with st.container(key="price_result"):
             show_result(st.session_state.get("last_estimate"))
-
-    st.divider()
-    st.caption(
-        "Données historiques : NYC TLC Yellow Taxi, janvier–février 2025. "
-        "Pour une estimation avant départ, fournir une distance et une "
-        "durée estimées ainsi que le tarif applicable."
-    )
 
 
 if __name__ == "__main__":

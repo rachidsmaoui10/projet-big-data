@@ -1,7 +1,10 @@
-# Exercice 5 — Estimation du prix d'un trajet
+# Exercice 5 — Reconstitution du montant enregistré d'un trajet
 
-Estimation de `total_amount` (USD) sur les trajets éligibles de RustFS.
-Le montant TLC ne comprend pas les pourboires en espèces.
+Régression de `total_amount` (USD) sur les trajets éligibles de RustFS.
+Cette cible représente le montant facturé enregistré par la TLC, incluant
+les pourboires par carte enregistrés, mais pas les pourboires en espèces.
+Le modèle reconstitue ce montant à partir des caractéristiques finales de
+la course ; il ne fournit pas un devis avant départ.
 
 ## Méthode de sélection
 
@@ -31,16 +34,28 @@ Le montant TLC ne comprend pas les pourboires en espèces.
 
 ## Périmètre d'inférence et limites
 
-- Distance et durée mesurées (ou estimées par un système externe pour un usage
-  en amont). La performance historique ne mesure pas l'erreur d'un routage.
-- Zones TLC, jour et heure locale du départ, tarif applicable s'il est connu
-  et vitesse calculée à partir de la distance et de la durée.
-- Le code tarifaire TLC est le code final du trajet. L'estimation est
-  conditionnelle à cette caractéristique ; une absence réelle de tarif
-  (notamment Flex Fare) est représentée explicitement. Les composantes
-  monétaires du prix, le paiement et les drapeaux de qualité sont exclus.
-- Cible positive, prédiction bornée au minimum à zéro. Les cas extrêmes
-  éligibles restent dans l'évaluation.
+- La distance réelle, la durée réelle et le code tarifaire final sont des
+  informations connues à la fin de la course. La vitesse dérivée dépend
+  également de ces mesures. Notre protocole évalue donc la reconstitution
+  du montant enregistré **après le trajet**, et non un service de devis.
+- Une utilisation prospective nécessiterait un système externe de routage
+  et d'estimation de durée et de tarif, puis une évaluation indépendante
+  de la chaîne complète avec les entrées réellement disponibles au départ.
+  La RMSE historique ne mesure pas l'erreur de cette chaîne.
+- Le code tarifaire absent (notamment Flex Fare) est représenté de façon
+  explicite. Les composantes monétaires du prix, le paiement et les
+  drapeaux de qualité ne font pas partie des variables prédictives.
+- Cible positive, prédiction bornée au minimum à zéro. L'évaluation porte
+  sur les trajets éligibles dont la date de départ appartient au mois source ;
+  elle ne généralise pas automatiquement aux lignes rejetées ou exclues.
+- Sur les 3 896 662 trajets de mars 2025, la RMSE est de 5,8067 USD,
+  la MAE de 3,1455 USD et le biais moyen de −0,4638 USD (prédiction moins
+  montant observé). Les trajets au-dessus de 100 USD (50 004 lignes) ont
+  une RMSE de 22,6267 USD et un biais de −8,5615 USD : le modèle tend à
+  sous-estimer les courses coûteuses. Aucune correction n'a été choisie
+  à partir de ces résultats de test.
+
+Source : [Dictionnaire officiel NYC TLC — Yellow Taxi Trip Records](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf).
 
 ## Exécution depuis la racine
 
@@ -62,9 +77,14 @@ python machine-learning_exercice5/inference.py \
   --duration 900 --pickup-zone 161 --dropoff-zone 237 --rate-code 1
 ```
 
-Le modèle local `models/taxi_price.joblib` est reproductible et non versionné.
-Ne charger que les artefacts joblib créés localement et de confiance.
+Le modèle local `models/taxi_price.joblib` est ignoré par Git et publié
+avec ses preuves dans le registre RustFS. Ne charger que des artefacts
+joblib d'origine fiable.
 Les fichiers JSON de `reports/` conservent les comparaisons et performances.
+Le rapport baseline de l'ancienne implémentation a été retiré du rendu
+courant : il n'était plus généré par la chaîne et concernait une ancienne
+évaluation de février. Le benchmark et l'étude de variables de janvier
+restent disponibles, ainsi que l'historique Git.
 
 `ml_validation_metrics.json` contient les résultats de février ;
 `ml_final_metrics.json` contient ceux de mars, leur ventilation par prix,

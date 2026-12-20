@@ -1,4 +1,4 @@
-"""Estimer le montant d'un trajet à partir de caractéristiques fournies."""
+"""Reconstituer le montant TLC d'une course terminée, sans devis."""
 
 import argparse
 from pathlib import Path
@@ -26,15 +26,15 @@ def prepare_request(pickup_datetime, distance, duration,
     pickup_datetime : str
         Date et heure locales de départ à New York au format ISO.
     distance : float
-        Distance mesurée ou estimée en miles, strictement positive.
+        Distance réelle en miles, strictement positive.
     duration : int
-        Durée mesurée ou estimée en secondes, entre 1 et 86400.
+        Durée réelle en secondes, entre 1 et 86400.
     pickup_zone : int
         Identifiant TLC de départ.
     dropoff_zone : int
         Identifiant TLC d'arrivée.
     rate_code : int or None, default=None
-        Tarif applicable connu, ou absence réelle (ex. Flex Fare).
+        Code tarifaire final, ou absence réelle (ex. Flex Fare).
     passenger_count : int or None, default=None
         Nombre de passagers ou absence réelle.
     columns : list of str
@@ -58,7 +58,7 @@ def prepare_request(pickup_datetime, distance, duration,
 
 
 def estimate(artifact, features):
-    """Prédire un prix avec un modèle local de confiance.
+    """Reconstituer un montant avec un modèle local de confiance.
 
     Parameters
     ----------
@@ -70,7 +70,7 @@ def estimate(artifact, features):
     Returns
     -------
     float
-        Prix estimé en dollars.
+        Montant reconstitué en dollars.
     """
     columns = validate_columns(artifact["features"])
     if list(features.columns) != columns:
@@ -81,14 +81,21 @@ def estimate(artifact, features):
 
 
 def main():
-    """Lire les paramètres utilisateur et afficher le prix estimé."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Lire les paramètres et afficher le montant reconstitué."""
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Montant enregistré, hors pourboires en espèces.",
+    )
     parser.add_argument("--pickup-datetime", required=True)
-    parser.add_argument("--distance", type=float, required=True)
-    parser.add_argument("--duration", type=int, required=True)
+    parser.add_argument(
+        "--distance", type=float, required=True, help="Distance réelle (mi)"
+    )
+    parser.add_argument(
+        "--duration", type=int, required=True, help="Durée réelle (s)"
+    )
     parser.add_argument("--pickup-zone", type=int, required=True)
     parser.add_argument("--dropoff-zone", type=int, required=True)
-    parser.add_argument("--rate-code", type=int)
+    parser.add_argument("--rate-code", type=int, help="Code tarifaire final")
     parser.add_argument("--passenger-count", type=int)
     parser.add_argument("--model-file", type=Path, default=DEFAULT_MODEL)
     args = parser.parse_args()
@@ -102,7 +109,7 @@ def main():
         value = estimate(artifact, features)
     except (ValueError, FileNotFoundError) as error:
         parser.error(str(error))
-    print(f"Prix estimé : {value:.2f} USD")
+    print(f"Montant reconstitué : {value:.2f} USD")
 
 
 if __name__ == "__main__":
